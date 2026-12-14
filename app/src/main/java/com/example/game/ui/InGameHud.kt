@@ -68,7 +68,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.model.CameraMode
 import com.example.game.model.Localization
+import com.example.game.model.PickupKind
 import com.example.game.model.TrialId
+import com.example.game.model.WeaponType
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.BurnishedGold
 import com.example.ui.theme.CrimsonEmber
@@ -89,6 +91,7 @@ fun InGameHudOverlay(
     onAttack: () -> Unit,
     onJump: () -> Unit,
     onMountRakhsh: () -> Unit,
+    onPickupWeapon: () -> Unit,
     onToggleCamera: () -> Unit,
     onPause: () -> Unit
 ) {
@@ -274,33 +277,75 @@ fun InGameHudOverlay(
                     onMove = onMoveJoystick
                 )
 
-                // Bottom-center Mount/Dismount button: hidden unless near Rakhsh or currently riding Rakhsh
-                AnimatedVisibility(
-                    visible = hud.canMountRakhsh,
-                    enter = fadeIn() + scaleIn(),
-                    exit = fadeOut() + scaleOut(),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+                // Bottom-center contextual buttons: Mount/Dismount (when near/on Rakhsh) & Get Weapon (when near a ground weapon)
+                var lastPickup by remember { mutableStateOf<PickupKind?>(null) }
+                if (hud.nearbyPickup != null) lastPickup = hud.nearbyPickup
+
+                Row(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Button(
-                        onClick = onMountRakhsh,
-                        modifier = Modifier.height(48.dp).testTag("mount_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (hud.isMounted) TurquoiseGem else BurnishedGold,
-                            contentColor = ObsidianNight
-                        ),
-                        border = BorderStroke(1.dp, ParchmentCream.copy(alpha = 0.5f))
+                    AnimatedVisibility(
+                        visible = hud.canMountRakhsh,
+                        enter = fadeIn() + scaleIn(),
+                        exit = fadeOut() + scaleOut()
                     ) {
-                        Text(
-                            if (hud.isMounted) Localization.text("dismount", lang) else Localization.text("mount", lang),
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                        Button(
+                            onClick = onMountRakhsh,
+                            modifier = Modifier.height(48.dp).testTag("mount_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (hud.isMounted) TurquoiseGem else BurnishedGold,
+                                contentColor = ObsidianNight
+                            ),
+                            border = BorderStroke(1.dp, ParchmentCream.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                if (hud.isMounted) Localization.text("dismount", lang) else Localization.text("mount", lang),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = hud.nearbyPickup != null,
+                        enter = fadeIn() + scaleIn(),
+                        exit = fadeOut() + scaleOut()
+                    ) {
+                        val pickupKey = when (lastPickup) {
+                            PickupKind.SHAMSHIR -> "pickup_shamshir"
+                            PickupKind.GORZ -> "pickup_gorz"
+                            PickupKind.BOW -> "pickup_bow"
+                            PickupKind.FIRE_ARROWS -> "pickup_fire_arrows"
+                            PickupKind.PIERCE_ARROWS -> "pickup_pierce_arrows"
+                            null -> "pickup_shamshir"
+                        }
+                        Button(
+                            onClick = onPickupWeapon,
+                            modifier = Modifier.height(48.dp).testTag("pickup_weapon_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = TurquoiseGem,
+                                contentColor = ObsidianNight
+                            ),
+                            border = BorderStroke(1.5.dp, BrightGold)
+                        ) {
+                            Text(
+                                Localization.text(pickupKey, lang),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                     }
                 }
 
                 // Bottom-right Action Cluster: Attack + Jump only
                 Box(modifier = Modifier.align(Alignment.BottomEnd)) {
+                    val atkLabel = if (hud.equippedWeapon == WeaponType.BOW) {
+                        "${Localization.text("fire", lang)} (${Localization.localizeDigits("${hud.arrowsRemaining}", lang)})"
+                    } else {
+                        Localization.text("attack", lang)
+                    }
                     ActionCircleButton(
-                        label = Localization.text("attack", lang),
+                        label = atkLabel,
                         color = CrimsonPomegranate,
                         sizeDp = (72 * scale).dp,
                         tag = "attack_button",

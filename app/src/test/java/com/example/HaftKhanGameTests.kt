@@ -14,6 +14,7 @@ import com.example.game.model.GraphicsProfiler
 import com.example.game.model.HudButtonOffset
 import com.example.game.model.HudLayoutConfig
 import com.example.game.model.Localization
+import com.example.game.model.PickupKind
 import com.example.game.model.PlayerProgress
 import com.example.game.model.SaveData
 import com.example.game.model.SaveSerializer
@@ -107,6 +108,58 @@ class HaftKhanGameTests {
         sim.step(0.02f)
         assertTrue(sim.trialCompleted)
         assertEquals(100f, sim.thirst, 0.01f)
+    }
+
+    @Test
+    fun flyingDragonCanBeHitWithJumpAttackAndBow() {
+        val sim = GameSimulation()
+        sim.startTrial(TrialId.KHAN_3_DRAGON, PlayerProgress())
+        val dragon = sim.enemies.first { it.kind == EnemyKind.DRAGON }
+        // Put Dragon into airborne flying phase (35%-72% HP)
+        dragon.hp = dragon.maxHp * 0.55f
+        repeat(20) { sim.step(0.03f) }
+        assertTrue(dragon.isAirborne)
+
+        // 1. Jump + melee attack directly underneath hits flying Dragon
+        val hpBeforeMelee = dragon.hp
+        sim.playerPos.set(dragon.pos.x, sim.terrainHeight(dragon.pos.x, dragon.pos.z), dragon.pos.z - 2.0f)
+        sim.triggerJump()
+        sim.step(0.02f)
+        sim.triggerLightAttack()
+        repeat(15) { sim.step(0.03f) }
+        assertTrue(dragon.hp < hpBeforeMelee)
+
+        // 2. Bow shot from distance auto-elevates and hits flying Dragon
+        val hpBeforeBow = dragon.hp
+        sim.equippedWeapon = WeaponType.BOW
+        sim.playerPos.set(dragon.pos.x, sim.terrainHeight(dragon.pos.x, dragon.pos.z), dragon.pos.z - 12f)
+        sim.triggerLightAttack()
+        repeat(30) { sim.step(0.02f) }
+        assertTrue(dragon.hp < hpBeforeBow)
+    }
+
+    @Test
+    fun groundWeaponPickupsAppearAndEquipInAllStages() {
+        val sim = GameSimulation()
+        for (trial in TrialId.entries) {
+            sim.startTrial(trial, PlayerProgress())
+            val kinds = sim.pickups.map { it.kind }.toSet()
+            assertTrue(PickupKind.SHAMSHIR in kinds)
+            assertTrue(PickupKind.GORZ in kinds)
+            assertTrue(PickupKind.BOW in kinds)
+        }
+
+        sim.startTrial(TrialId.KHAN_1_LION, PlayerProgress())
+        // At spawn (-12), player is far from Shamshir (-6) -> no pickup button
+        assertEquals(null, sim.buildHudSnapshot(60).nearbyPickup)
+
+        // Walk onto Shamshir -> prompt appears and collecting equips Shamshir
+        val shamshir = sim.pickups.first { it.kind == PickupKind.SHAMSHIR }
+        sim.playerPos.set(shamshir.pos.x, shamshir.pos.y, shamshir.pos.z)
+        assertEquals(PickupKind.SHAMSHIR, sim.buildHudSnapshot(60).nearbyPickup)
+        sim.collectNearbyPickup()
+        assertEquals(WeaponType.SHAMSHIR, sim.equippedWeapon)
+        assertEquals(null, sim.buildHudSnapshot(60).nearbyPickup)
     }
 
     @Test

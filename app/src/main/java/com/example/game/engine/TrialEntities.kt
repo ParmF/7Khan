@@ -1,6 +1,7 @@
 package com.example.game.engine
 
 import com.example.game.model.ArrowType
+import com.example.game.model.PickupKind
 import com.example.game.model.TrialId
 
 enum class EnemyKind {
@@ -53,6 +54,13 @@ data class PropEntity(
     val pos: Vec3,
     val scale: Float = 1f,
     val yawDeg: Float = 0f,
+    var active: Boolean = true
+)
+
+data class WeaponPickup(
+    val id: Int,
+    val kind: PickupKind,
+    val pos: Vec3,
     var active: Boolean = true
 )
 

@@ -263,7 +263,17 @@ object Localization {
         "preset_medium" to "MEDIUM",
         "preset_high" to "HIGH",
         "preset_ultra" to "ULTRA",
-        "quality_summary_fmt" to "%s (%s • %d FPS)"
+        "quality_summary_fmt" to "%s (%s • %d FPS)",
+        "pickup_shamshir" to "GET SHAMSHIR",
+        "pickup_gorz" to "GET GORZ",
+        "pickup_bow" to "GET BOW",
+        "pickup_fire_arrows" to "GET FIRE ARROWS",
+        "pickup_pierce_arrows" to "GET PIERCE ARROWS",
+        "toast_got_shamshir" to "Equipped Shamshir!",
+        "toast_got_gorz" to "Equipped Ox-Headed Gorz!",
+        "toast_got_bow" to "Equipped Persian Bow (+16 Arrows)!",
+        "toast_got_fire_arrows" to "Equipped Fire Arrows (+14)!",
+        "toast_got_pierce_arrows" to "Equipped Piercing Arrows (+14)!"
     )
 
     private val faMap = mapOf(
@@ -364,6 +374,16 @@ object Localization {
         "preset_medium" to "متوسط",
         "preset_high" to "بالا",
         "preset_ultra" to "فوق‌العاده",
-        "quality_summary_fmt" to "%s (%s • %d فریم)"
+        "quality_summary_fmt" to "%s (%s • %d فریم)",
+        "pickup_shamshir" to "برداشتن شمشیر",
+        "pickup_gorz" to "برداشتن گرز",
+        "pickup_bow" to "برداشتن کمان",
+        "pickup_fire_arrows" to "برداشتن تیر آتشین",
+        "pickup_pierce_arrows" to "برداشتن تیر زره‌شکاف",
+        "toast_got_shamshir" to "شمشیر برداشته شد!",
+        "toast_got_gorz" to "گرز گاوسر برداشته شد!",
+        "toast_got_bow" to "کمان کیانی برداشته شد (+۱۶ تیر)!",
+        "toast_got_fire_arrows" to "تیر آتشین برداشته شد (+۱۴)!",
+        "toast_got_pierce_arrows" to "تیر زره‌شکاف برداشته شد (+۱۴)!"
     )
 }

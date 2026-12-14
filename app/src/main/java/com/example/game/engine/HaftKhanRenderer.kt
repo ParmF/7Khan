@@ -8,6 +8,7 @@ import com.example.game.model.ArmorTier
 import com.example.game.model.ArrowType
 import com.example.game.model.CameraMode
 import com.example.game.model.HudSnapshot
+import com.example.game.model.PickupKind
 import com.example.game.model.QualityProfile
 import com.example.game.model.TrialId
 import com.example.game.model.WeaponType
@@ -535,6 +536,23 @@ class HaftKhanRenderer(
                 val fl = 0.85f + 0.25f * sin(worldTime * 18f + prop.pos.x)
                 drawPbrMesh(campfireMesh, prop.pos.x, prop.pos.y + 1.82f * prop.scale, prop.pos.z, 0f, 0.42f * fl, 0.58f * fl, 0.42f * fl, emissive = 1.25f)
             }
+        }
+
+        // 4b. Ground Weapon & Arrow Pickups
+        for (pk in sim.pickups) {
+            if (!pk.active) continue
+            val pulse = 0.85f + 0.15f * sin(worldTime * 4f + pk.id)
+            drawPbrMesh(springMesh, pk.pos.x, pk.pos.y + 0.04f, pk.pos.z, worldTime * 35f, 0.78f * pulse, 0.06f, 0.78f * pulse, emissive = 0.72f)
+            val mesh = when (pk.kind) {
+                PickupKind.SHAMSHIR -> shamshirMesh
+                PickupKind.GORZ -> gorzMesh
+                PickupKind.BOW -> bowMesh
+                PickupKind.FIRE_ARROWS, PickupKind.PIERCE_ARROWS -> arrowMesh
+            }
+            val hoverY = pk.pos.y + 0.55f + 0.10f * sin(worldTime * 3.2f + pk.id)
+            val spinYaw = worldTime * 55f + pk.id * 45f
+            val em = if (pk.kind == PickupKind.FIRE_ARROWS) 0.55f else 0.25f
+            drawPbrMesh(mesh, pk.pos.x, hoverY, pk.pos.z, spinYaw, 1.35f, 1.35f, 1.35f, emissive = em, pitchDeg = 35f)
         }
 
         // 5. Rostam (3P full articulated body + shield, or 1P PUBG/Batman armored arms + shield + weapon)

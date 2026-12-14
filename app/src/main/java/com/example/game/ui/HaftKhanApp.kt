@@ -135,6 +135,7 @@ private fun GameplayViewport(
                 onAttack = viewModel.simulation::triggerLightAttack,
                 onJump = viewModel.simulation::triggerJump,
                 onMountRakhsh = viewModel.simulation::toggleMountRakhsh,
+                onPickupWeapon = viewModel.simulation::collectNearbyPickup,
                 onToggleCamera = viewModel.simulation::toggleCameraMode,
                 onPause = viewModel::pauseGame
             )

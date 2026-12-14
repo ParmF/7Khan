@@ -12,6 +12,14 @@ enum class ArrowType {
     PIERCING
 }
 
+enum class PickupKind {
+    SHAMSHIR,
+    GORZ,
+    BOW,
+    FIRE_ARROWS,
+    PIERCE_ARROWS
+}
+
 enum class CameraMode {
     THIRD_PERSON,
     FIRST_PERSON
@@ -158,5 +166,6 @@ data class HudSnapshot(
     val comboCount: Int = 0,
     val combatIntensity: Float = 0f,
     val fps: Int = 60,
-    val toastMessageKey: String? = null
+    val toastMessageKey: String? = null,
+    val nearbyPickup: PickupKind? = null
 )

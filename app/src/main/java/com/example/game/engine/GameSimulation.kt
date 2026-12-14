@@ -3,6 +3,7 @@ package com.example.game.engine
 import com.example.game.model.ArrowType
 import com.example.game.model.CameraMode
 import com.example.game.model.HudSnapshot
+import com.example.game.model.PickupKind
 import com.example.game.model.PlayerProgress
 import com.example.game.model.TrialId
 import kotlin.math.abs
@@ -61,6 +62,7 @@ class GameSimulation {
     var attackTimer = 0f
     var attackIsHeavy = false
     var attackWindowOpen = false
+    private var attackWasAirborne = false
     var dodgeTimer = 0f
     var hitStopTimer = 0f
     var cameraShake = 0f
@@ -78,6 +80,7 @@ class GameSimulation {
     val ramGuide = RamGuideState()
     val enemies = mutableListOf<EnemyEntity>()
     val props = mutableListOf<PropEntity>()
+    val pickups = mutableListOf<WeaponPickup>()
     val projectiles = Array(MAX_PROJECTILES) { ProjectileEntity() }
     val particles = Array(MAX_PARTICLES) { ParticleEntity() }
 
@@ -161,6 +164,7 @@ class GameSimulation {
 
         enemies.clear()
         props.clear()
+        pickups.clear()
         projectiles.forEach { it.active = false }
         particles.forEach { it.active = false }
 
@@ -168,6 +172,20 @@ class GameSimulation {
     }
 
     private fun populateTrial(trial: TrialId) {
+        // Place Shamshir, Gorz, Bow, and special Arrow quivers on the ground in all stages
+        val groundPickups = listOf(
+            PickupKind.SHAMSHIR to (-3.2f to -6.0f),
+            PickupKind.GORZ to (3.2f to -6.0f),
+            PickupKind.BOW to (0f to -3.5f),
+            PickupKind.FIRE_ARROWS to (-5.2f to -1.0f),
+            PickupKind.PIERCE_ARROWS to (5.2f to -1.0f)
+        )
+        for ((kind, xz) in groundPickups) {
+            val px = xz.first
+            val pz = xz.second
+            pickups.add(WeaponPickup(id = nextEntityId++, kind = kind, pos = Vec3(px, terrainHeight(px, pz), pz)))
+        }
+
         // Monumental Persepolis columns & Persian stone archways around the arena
         for (i in 0 until 8) {
             val angle = (i / 8f) * 6.28318f
@@ -508,7 +526,7 @@ class GameSimulation {
             if (e.kind == EnemyKind.DRAGON) {
                 val wantAir = (e.hp / e.maxHp) in 0.35f..0.72f
                 e.isAirborne = wantAir
-                val targetY = terrainHeight(e.pos.x, e.pos.z) + if (wantAir) 2.5f else 0f
+                val targetY = terrainHeight(e.pos.x, e.pos.z) + if (wantAir) 1.65f else 0f
                 e.pos.y = Math3D.lerp(e.pos.y, targetY, dt * 2.5f)
             } else {
                 e.pos.y = terrainHeight(e.pos.x, e.pos.z)
@@ -677,6 +695,8 @@ class GameSimulation {
         stamina -= 10f
         comboStep = (comboStep % 3) + 1
         attackIsHeavy = false
+        val ground = terrainHeight(playerPos.x, playerPos.z)
+        attackWasAirborne = rakhsh.mounted || playerVelY > 0.4f || (playerPos.y - ground) > 0.12f
         attackTimer = 0.34f
         attackWindowOpen = true
         onSfx?.invoke(if (equippedWeapon == com.example.game.model.WeaponType.GORZ) SfxEvent.GORZ_SWING else SfxEvent.SWORD_SLASH)
@@ -692,6 +712,8 @@ class GameSimulation {
         stamina -= 24f
         comboStep = 0
         attackIsHeavy = true
+        val ground = terrainHeight(playerPos.x, playerPos.z)
+        attackWasAirborne = rakhsh.mounted || playerVelY > 0.4f || (playerPos.y - ground) > 0.12f
         attackTimer = 0.50f
         attackWindowOpen = true
         onSfx?.invoke(SfxEvent.HEAVY_SLAM)
@@ -746,6 +768,60 @@ class GameSimulation {
         cameraMode = if (cameraMode == CameraMode.THIRD_PERSON) CameraMode.FIRST_PERSON else CameraMode.THIRD_PERSON
     }
 
+    fun findNearbyPickup(): WeaponPickup? {
+        var best: WeaponPickup? = null
+        var bestDist = 2.8f
+        for (pk in pickups) {
+            if (!pk.active) continue
+            val d = playerPos.distXZ(pk.pos)
+            if (d <= bestDist) {
+                bestDist = d
+                best = pk
+            }
+        }
+        return best
+    }
+
+    fun collectNearbyPickup() {
+        val pickup = findNearbyPickup() ?: return
+        pickup.active = false
+        when (pickup.kind) {
+            PickupKind.SHAMSHIR -> {
+                equippedWeapon = com.example.game.model.WeaponType.SHAMSHIR
+                isAimingBow = false
+                showToast("toast_got_shamshir")
+                onSfx?.invoke(SfxEvent.SWORD_SLASH)
+            }
+            PickupKind.GORZ -> {
+                equippedWeapon = com.example.game.model.WeaponType.GORZ
+                isAimingBow = false
+                showToast("toast_got_gorz")
+                onSfx?.invoke(SfxEvent.GORZ_SWING)
+            }
+            PickupKind.BOW -> {
+                equippedWeapon = com.example.game.model.WeaponType.BOW
+                arrowsRemaining = (arrowsRemaining + 16).coerceAtMost(99)
+                showToast("toast_got_bow")
+                onSfx?.invoke(SfxEvent.BOW_SHOT)
+            }
+            PickupKind.FIRE_ARROWS -> {
+                equippedWeapon = com.example.game.model.WeaponType.BOW
+                selectedArrow = ArrowType.FIRE
+                arrowsRemaining = (arrowsRemaining + 14).coerceAtMost(99)
+                showToast("toast_got_fire_arrows")
+                onSfx?.invoke(SfxEvent.SPRING_HEAL)
+            }
+            PickupKind.PIERCE_ARROWS -> {
+                equippedWeapon = com.example.game.model.WeaponType.BOW
+                selectedArrow = ArrowType.PIERCING
+                arrowsRemaining = (arrowsRemaining + 14).coerceAtMost(99)
+                showToast("toast_got_pierce_arrows")
+                onSfx?.invoke(SfxEvent.SPRING_HEAL)
+            }
+        }
+        spawnBurst(pickup.pos.x, pickup.pos.y + 0.6f, pickup.pos.z, 1.0f, 0.85f, 0.25f, 14)
+    }
+
     fun fireBow(powerShot: Boolean = false) {
         if (arrowsRemaining <= 0 || stamina < 8f) return
         val p = projectiles.firstOrNull { !it.active } ?: return
@@ -755,13 +831,33 @@ class GameSimulation {
         p.fromPlayer = true
         p.isFireball = false
         p.arrowType = selectedArrow
-        val yawRad = cameraYawDeg * Math3D.DEG_TO_RAD
-        val pitchRad = -cameraPitchDeg * Math3D.DEG_TO_RAD
-        val dx = sin(yawRad) * cos(pitchRad)
-        val dy = sin(pitchRad) + 0.08f
-        val dz = cos(yawRad) * cos(pitchRad)
         p.pos.set(playerPos.x, playerPos.y + if (rakhsh.mounted) 2.2f else 1.45f, playerPos.z)
-        val spd = if (powerShot) 38f else 30f
+        val spd = if (powerShot) 38f else 32f
+
+        val target = enemies
+            .filter { it.state != AiState.DEFEATED && p.pos.distXZ(it.pos) <= 38f }
+            .minByOrNull { (if (it.isAirborne) 0f else 6f) + p.pos.distXZ(it.pos) }
+
+        val dx: Float
+        val dy: Float
+        val dz: Float
+        if (target != null) {
+            val tx = target.pos.x - p.pos.x
+            val ty = (target.pos.y + 1.15f * target.scale) - p.pos.y
+            val tz = target.pos.z - p.pos.z
+            val dist = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(0.1f)
+            val gravityComp = 0.028f * dist
+            val vLen = sqrt(tx * tx + (ty + gravityComp) * (ty + gravityComp) + tz * tz).coerceAtLeast(0.1f)
+            dx = tx / vLen
+            dy = (ty + gravityComp) / vLen
+            dz = tz / vLen
+        } else {
+            val yawRad = cameraYawDeg * Math3D.DEG_TO_RAD
+            val pitchRad = -cameraPitchDeg * Math3D.DEG_TO_RAD
+            dx = sin(yawRad) * cos(pitchRad)
+            dy = sin(pitchRad) + 0.08f
+            dz = cos(yawRad) * cos(pitchRad)
+        }
         p.vel.set(dx * spd, dy * spd, dz * spd)
         val baseDmg = when (selectedArrow) {
             ArrowType.IRON -> 28f
@@ -774,7 +870,7 @@ class GameSimulation {
     }
 
     private fun resolveMeleeHit() {
-        val reach = if (equippedWeapon == com.example.game.model.WeaponType.GORZ) 3.6f else 3.2f
+        val reach = if (equippedWeapon == com.example.game.model.WeaponType.GORZ) 3.8f else 3.4f
         val baseDmg = if (equippedWeapon == com.example.game.model.WeaponType.GORZ) 34f else 26f
         val comboMult = if (attackIsHeavy) 1.65f else (1f + (comboStep - 1) * 0.2f)
         val dmg = baseDmg * comboMult * meleeMult
@@ -794,16 +890,19 @@ class GameSimulation {
         }
 
         var hitAny = false
-        val isJumping = playerPos.y - terrainHeight(playerPos.x, playerPos.z) > 0.35f
+        val isJumping = playerPos.y - terrainHeight(playerPos.x, playerPos.z) > 0.25f || attackWasAirborne
         for (e in enemies) {
             if (e.state == AiState.DEFEATED) continue
-            if (e.isAirborne && !isJumping) continue
-            if (playerPos.distXZ(e.pos) <= reach + e.scale * 0.5f) {
+            val airReachBonus = if (e.isAirborne) 0.9f else 0.5f
+            val canReachAir = isJumping || rakhsh.mounted || (e.pos.y - playerPos.y <= 2.2f)
+            if (e.isAirborne && !canReachAir) continue
+            if (playerPos.distXZ(e.pos) <= reach + e.scale * airReachBonus) {
                 val effectiveDmg = if (e.kind == EnemyKind.JADU_SORCERESS && !e.revealed) dmg * 0.15f else dmg
                 damageEnemy(e, effectiveDmg, staggerDmg * (if (attackIsHeavy) 1.5f else 1f), isFire = false)
                 hitAny = true
             }
         }
+        attackWasAirborne = false
         if (hitAny) {
             hitStopTimer = if (attackIsHeavy) 0.065f else 0.035f
             cameraShake = (cameraShake + if (attackIsHeavy) 0.5f else 0.24f).coerceAtMost(1f)
@@ -848,7 +947,7 @@ class GameSimulation {
             p.pos.x += p.vel.x * dt
             p.pos.y += p.vel.y * dt
             p.pos.z += p.vel.z * dt
-            if (!p.isFireball) p.vel.y -= 4.5f * dt
+            if (!p.isFireball) p.vel.y -= 1.8f * dt
 
             if (p.pos.y <= terrainHeight(p.pos.x, p.pos.z)) {
                 p.active = false
@@ -878,7 +977,7 @@ class GameSimulation {
                     val dx = p.pos.x - e.pos.x
                     val dy = p.pos.y - targetCenterY
                     val dz = p.pos.z - e.pos.z
-                    val hitRadius = 1.15f * e.scale
+                    val hitRadius = (if (e.isAirborne) 1.65f else 1.25f) * e.scale
                     if (dx * dx + dy * dy + dz * dz <= hitRadius * hitRadius) {
                         val mult = if (e.kind == EnemyKind.JADU_SORCERESS && !e.revealed) 0.2f else 1f
                         damageEnemy(e, p.damage * mult, 18f, isFire = p.arrowType == ArrowType.FIRE)
@@ -1046,7 +1145,8 @@ class GameSimulation {
             comboCount = comboStep,
             combatIntensity = if (boss != null || enemies.any { it.state != AiState.DEFEATED }) 1f else 0f,
             fps = fps,
-            toastMessageKey = toastKey
+            toastMessageKey = toastKey,
+            nearbyPickup = findNearbyPickup()?.kind
         )
     }
 

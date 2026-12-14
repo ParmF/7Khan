@@ -137,7 +137,7 @@ data class HudSnapshot(
     val rakhshHp: Float = 180f,
     val rakhshMaxHp: Float = 180f,
     val isMounted: Boolean = false,
-    val canMountRakhsh: Boolean = true,
+    val canMountRakhsh: Boolean = false,
     val thirst: Float = 100f,
     val heat: Float = 0f,
     val equippedWeapon: WeaponType = WeaponType.GORZ,

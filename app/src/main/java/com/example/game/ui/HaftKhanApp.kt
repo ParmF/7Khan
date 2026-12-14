@@ -16,21 +16,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.engine.HaftKhanGLSurfaceView
 import com.example.game.engine.HaftKhanRenderer
 import com.example.game.model.GameScreen
+import com.example.ui.theme.HaftKhanTheme
 
 @Composable
 fun HaftKhanApp(viewModel: GameViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val layoutDir = if (state.settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
-        when (state.screen) {
-            GameScreen.MAIN_MENU -> MainMenuScreen(
-                state = state,
-                onPlay = viewModel::startCampaignOrContinue,
-                onTrialSelect = { viewModel.navigateTo(GameScreen.TRIAL_SELECT) },
-                onSkillArmory = { viewModel.navigateTo(GameScreen.SKILL_ARMORY) },
-                onSettings = { viewModel.navigateTo(GameScreen.SETTINGS) }
-            )
+    HaftKhanTheme(language = state.settings.language) {
+        CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
+            when (state.screen) {
+                GameScreen.MAIN_MENU -> MainMenuScreen(
+                    state = state,
+                    onPlay = viewModel::startCampaignOrContinue,
+                    onTrialSelect = { viewModel.navigateTo(GameScreen.TRIAL_SELECT) },
+                    onSkillArmory = { viewModel.navigateTo(GameScreen.SKILL_ARMORY) },
+                    onSettings = { viewModel.navigateTo(GameScreen.SETTINGS) },
+                    onToggleLanguage = viewModel::toggleLanguage
+                )
             GameScreen.TRIAL_SELECT -> TrialSelectScreen(
                 state = state,
                 onSelectTrial = viewModel::beginTrialIntro,
@@ -81,6 +84,7 @@ fun HaftKhanApp(viewModel: GameViewModel) {
                 onPrimary = { viewModel.navigateTo(GameScreen.MAIN_MENU) },
                 onMainMenu = { viewModel.navigateTo(GameScreen.MAIN_MENU) }
             )
+            }
         }
     }
 }
@@ -129,14 +133,8 @@ private fun GameplayViewport(
                 state = state,
                 onMoveJoystick = viewModel::setMoveJoystick,
                 onAttack = viewModel.simulation::triggerLightAttack,
-                onHeavyAttack = viewModel.simulation::triggerHeavyAttack,
-                onDodge = viewModel.simulation::triggerDodge,
-                onBlockChange = { viewModel.simulation.isBlocking = it },
                 onJump = viewModel.simulation::triggerJump,
-                onBowAimChange = { viewModel.simulation.isAimingBow = it },
-                onCycleArrow = viewModel.simulation::cycleArrowType,
                 onMountRakhsh = viewModel.simulation::toggleMountRakhsh,
-                onSwitchWeapon = viewModel.simulation::switchWeapon,
                 onToggleCamera = viewModel.simulation::toggleCameraMode,
                 onPause = viewModel::pauseGame
             )

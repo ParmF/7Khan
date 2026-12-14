@@ -2,6 +2,10 @@ package com.example.game.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -41,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,19 +57,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.game.model.ArrowType
 import com.example.game.model.CameraMode
-import com.example.game.model.GameScreen
 import com.example.game.model.Localization
 import com.example.game.model.TrialId
-import com.example.game.model.WeaponType
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.BurnishedGold
 import com.example.ui.theme.CrimsonEmber
@@ -83,14 +87,8 @@ fun InGameHudOverlay(
     state: AppUiState,
     onMoveJoystick: (Float, Float) -> Unit,
     onAttack: () -> Unit,
-    onHeavyAttack: () -> Unit,
-    onDodge: () -> Unit,
-    onBlockChange: (Boolean) -> Unit,
     onJump: () -> Unit,
-    onBowAimChange: (Boolean) -> Unit,
-    onCycleArrow: () -> Unit,
     onMountRakhsh: () -> Unit,
-    onSwitchWeapon: () -> Unit,
     onToggleCamera: () -> Unit,
     onPause: () -> Unit
 ) {
@@ -129,7 +127,7 @@ fun InGameHudOverlay(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             HudBar(
-                label = "${Localization.text("hp", lang)} ${hud.playerHp.toInt()}/${hud.playerMaxHp.toInt()}",
+                label = "${Localization.text("hp", lang)} ${Localization.localizeDigits("${hud.playerHp.toInt()}/${hud.playerMaxHp.toInt()}", lang)}",
                 fraction = hud.playerHp / hud.playerMaxHp.coerceAtLeast(1f),
                 color = CrimsonEmber
             )
@@ -147,7 +145,7 @@ fun InGameHudOverlay(
             }
             if (hud.trial == TrialId.KHAN_2_DESERT) {
                 HudBar(
-                    label = "${Localization.text("thirst", lang)} ${hud.thirst.toInt()}%",
+                    label = "${Localization.text("thirst", lang)} ${Localization.localizeDigits("${hud.thirst.toInt()}%", lang)}",
                     fraction = hud.thirst / 100f,
                     color = Color(0xFF38BDF8)
                 )
@@ -169,8 +167,8 @@ fun InGameHudOverlay(
             ) {
                 val objLine = buildString {
                     append(trialText.objective)
-                    if (hud.objectiveProgress.isNotEmpty()) append(" (${hud.objectiveProgress})")
-                    append(" • ${hud.objectiveDistanceMeters}m")
+                    if (hud.objectiveProgress.isNotEmpty()) append(" (${Localization.localizeDigits(hud.objectiveProgress, lang)})")
+                    append(" • ${Localization.format("meters_fmt", lang, hud.objectiveDistanceMeters)}")
                 }
                 Text(objLine, style = MaterialTheme.typography.labelSmall, color = BrightGold, textAlign = TextAlign.Center)
             }
@@ -186,7 +184,7 @@ fun InGameHudOverlay(
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val phaseTag = if (hud.trial == TrialId.KHAN_7_DIV_SEPID) " (P${hud.bossPhase})" else ""
+                    val phaseTag = if (hud.trial == TrialId.KHAN_7_DIV_SEPID) Localization.format("phase_fmt", lang, hud.bossPhase) else ""
                     Text("${Localization.text(hud.bossNameKey, lang)}$phaseTag", style = MaterialTheme.typography.labelSmall, color = ParchmentCream)
                     Spacer(Modifier.height(3.dp))
                     LinearProgressIndicator(
@@ -220,7 +218,7 @@ fun InGameHudOverlay(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                "${hud.fps} FPS",
+                Localization.format("fps_fmt", lang, hud.fps),
                 style = MaterialTheme.typography.labelSmall,
                 color = BrightGold,
                 modifier = Modifier
@@ -251,8 +249,8 @@ fun InGameHudOverlay(
             }
         }
 
-        // Bow crosshair in center when aiming or in 1P
-        if (hud.isAimingBow || hud.cameraMode == CameraMode.FIRST_PERSON) {
+        // Crosshair in 1P mode
+        if (hud.cameraMode == CameraMode.FIRST_PERSON) {
             Canvas(modifier = Modifier.size(28.dp).align(Alignment.Center)) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(color = BrightGold.copy(alpha = 0.85f), radius = 3f, center = c)
@@ -263,144 +261,67 @@ fun InGameHudOverlay(
             }
         }
 
-        // Bottom-left Virtual Joystick
-        VirtualJoystick(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 10.dp, bottom = 10.dp)
-                .offset { IntOffset(layout.joystickOffset.dx.roundToInt(), layout.joystickOffset.dy.roundToInt()) },
-            sizeDp = (118 * scale).dp,
-            onMove = onMoveJoystick
-        )
+        // Physical LTR bottom control zone so left-thumb joystick and right-thumb Attack/Jump never flip in RTL
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Bottom-left Virtual Joystick
+                VirtualJoystick(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 10.dp, bottom = 10.dp)
+                        .offset { IntOffset(layout.joystickOffset.dx.roundToInt(), layout.joystickOffset.dy.roundToInt()) },
+                    sizeDp = (118 * scale).dp,
+                    onMove = onMoveJoystick
+                )
 
-        // Bottom-center Weapon & Rakhsh quick strip
-        Row(
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val weaponLabel = when (hud.equippedWeapon) {
-                WeaponType.GORZ -> Localization.text("weapon_gorz", lang)
-                WeaponType.SHAMSHIR -> Localization.text("weapon_sword", lang)
-                WeaponType.BOW -> "${Localization.text("weapon_bow", lang)} (${hud.arrowsRemaining})"
-            }
-            Button(
-                onClick = onSwitchWeapon,
-                modifier = Modifier.height(48.dp).testTag("weapon_switch_button"),
-                colors = ButtonDefaults.buttonColors(containerColor = LapisBlue.copy(alpha = 0.88f), contentColor = BrightGold),
-                border = BorderStroke(1.dp, BurnishedGold)
-            ) {
-                Text(weaponLabel, style = MaterialTheme.typography.labelLarge)
-            }
-
-            if (hud.equippedWeapon == WeaponType.BOW) {
-                val arrowLabel = when (hud.selectedArrow) {
-                    ArrowType.IRON -> Localization.text("arrow_iron", lang)
-                    ArrowType.FIRE -> Localization.text("arrow_fire", lang)
-                    ArrowType.PIERCING -> Localization.text("arrow_piercing", lang)
-                }
-                OutlinedButton(
-                    onClick = onCycleArrow,
-                    modifier = Modifier.height(48.dp).testTag("arrow_type_button"),
-                    border = BorderStroke(1.dp, TurquoiseGem)
+                // Bottom-center Mount/Dismount button: hidden unless near Rakhsh or currently riding Rakhsh
+                AnimatedVisibility(
+                    visible = hud.canMountRakhsh,
+                    enter = fadeIn() + scaleIn(),
+                    exit = fadeOut() + scaleOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
                 ) {
-                    Text(arrowLabel, color = TurquoiseGem, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-
-            if (hud.canMountRakhsh) {
-                Button(
-                    onClick = onMountRakhsh,
-                    modifier = Modifier.height(48.dp).testTag("mount_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (hud.isMounted) TurquoiseGem else BurnishedGold,
-                        contentColor = ObsidianNight
-                    )
-                ) {
-                    Text(
-                        if (hud.isMounted) Localization.text("dismount", lang) else Localization.text("mount", lang),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
-        }
-
-        // Bottom-right Action Cluster
-        Box(modifier = Modifier.align(Alignment.BottomEnd)) {
-            val btnSize = (58 * scale).dp
-            // Primary Attack
-            ActionCircleButton(
-                label = if (hud.equippedWeapon == WeaponType.BOW) Localization.text("fire", lang) else Localization.text("attack", lang),
-                color = CrimsonPomegranate,
-                sizeDp = (66 * scale).dp,
-                tag = "attack_button",
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 10.dp, bottom = 10.dp)
-                    .offset { IntOffset(layout.attackOffset.dx.roundToInt(), layout.attackOffset.dy.roundToInt()) },
-                onClick = onAttack
-            )
-            // Heavy Attack
-            ActionCircleButton(
-                label = Localization.text("heavy", lang),
-                color = BurnishedGold.copy(alpha = 0.85f),
-                textColor = ObsidianNight,
-                sizeDp = btnSize,
-                tag = "heavy_button",
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 86.dp, bottom = 12.dp)
-                    .offset { IntOffset(layout.heavyOffset.dx.roundToInt(), layout.heavyOffset.dy.roundToInt()) },
-                onClick = onHeavyAttack
-            )
-            // Dodge
-            ActionCircleButton(
-                label = Localization.text("dodge", lang),
-                color = LapisBlue,
-                sizeDp = btnSize,
-                tag = "dodge_button",
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 86.dp)
-                    .offset { IntOffset(layout.dodgeOffset.dx.roundToInt(), layout.dodgeOffset.dy.roundToInt()) },
-                onClick = onDodge
-            )
-            // Jump
-            ActionCircleButton(
-                label = Localization.text("jump", lang),
-                color = StoneSurface,
-                sizeDp = (50 * scale).dp,
-                tag = "jump_button",
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 86.dp, bottom = 84.dp)
-                    .offset { IntOffset(layout.jumpOffset.dx.roundToInt(), layout.jumpOffset.dy.roundToInt()) },
-                onClick = onJump
-            )
-            // Block or Bow Aim hold button
-            val holdLabel = if (hud.equippedWeapon == WeaponType.BOW) Localization.text("aim", lang) else Localization.text("block", lang)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 152.dp, bottom = 26.dp)
-                    .size((52 * scale).dp)
-                    .clip(CircleShape)
-                    .background(if (hud.isBlocking || hud.isAimingBow) TurquoiseGem else LapisDeep.copy(alpha = 0.88f))
-                    .border(1.5.dp, TurquoiseGem, CircleShape)
-                    .testTag("bow_aim_button")
-                    .pointerInput(hud.equippedWeapon) {
-                        detectTapGestures(
-                            onPress = {
-                                if (hud.equippedWeapon == WeaponType.BOW) onBowAimChange(true) else onBlockChange(true)
-                                tryAwaitRelease()
-                                onBowAimChange(false)
-                                onBlockChange(false)
-                            }
+                    Button(
+                        onClick = onMountRakhsh,
+                        modifier = Modifier.height(48.dp).testTag("mount_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (hud.isMounted) TurquoiseGem else BurnishedGold,
+                            contentColor = ObsidianNight
+                        ),
+                        border = BorderStroke(1.dp, ParchmentCream.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            if (hud.isMounted) Localization.text("dismount", lang) else Localization.text("mount", lang),
+                            style = MaterialTheme.typography.labelLarge
                         )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(holdLabel, style = MaterialTheme.typography.labelSmall, color = ParchmentCream)
+                    }
+                }
+
+                // Bottom-right Action Cluster: Attack + Jump only
+                Box(modifier = Modifier.align(Alignment.BottomEnd)) {
+                    ActionCircleButton(
+                        label = Localization.text("attack", lang),
+                        color = CrimsonPomegranate,
+                        sizeDp = (72 * scale).dp,
+                        tag = "attack_button",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 14.dp)
+                            .offset { IntOffset(layout.attackOffset.dx.roundToInt(), layout.attackOffset.dy.roundToInt()) },
+                        onClick = onAttack
+                    )
+                    ActionCircleButton(
+                        label = Localization.text("jump", lang),
+                        color = LapisBlue,
+                        sizeDp = (58 * scale).dp,
+                        tag = "jump_button",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 98.dp, bottom = 22.dp)
+                            .offset { IntOffset(layout.jumpOffset.dx.roundToInt(), layout.jumpOffset.dy.roundToInt()) },
+                        onClick = onJump
+                    )
+                }
             }
         }
     }

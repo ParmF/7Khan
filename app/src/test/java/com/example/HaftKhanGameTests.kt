@@ -58,12 +58,42 @@ class HaftKhanGameTests {
         val sim = GameSimulation()
         sim.startTrial(TrialId.KHAN_1_LION, PlayerProgress())
         assertFalse(sim.rakhsh.mounted)
+        // Far from Rakhsh at spawn -> mount prompt hidden and toggle does not mount
+        assertFalse(sim.buildHudSnapshot(60).canMountRakhsh)
+        sim.toggleMountRakhsh()
+        assertFalse(sim.rakhsh.mounted)
+
+        // Move close to Rakhsh -> mount prompt appears and toggle mounts
+        sim.playerPos.set(sim.rakhsh.pos.x - 1.5f, sim.rakhsh.pos.y, sim.rakhsh.pos.z)
+        assertTrue(sim.buildHudSnapshot(60).canMountRakhsh)
         sim.toggleMountRakhsh()
         assertTrue(sim.rakhsh.mounted)
+        // Mounted -> button remains visible so player can dismount
+        assertTrue(sim.buildHudSnapshot(60).canMountRakhsh)
 
         assertEquals(CameraMode.THIRD_PERSON, sim.cameraMode)
         sim.toggleCameraMode()
         assertEquals(CameraMode.FIRST_PERSON, sim.cameraMode)
+    }
+
+    @Test
+    fun joystickRightAndLeftMatchCameraOrientation() {
+        val sim = GameSimulation()
+        sim.startTrial(TrialId.KHAN_2_DESERT, PlayerProgress())
+        sim.cameraYawDeg = 0f
+
+        // Pushing joystick RIGHT (+1) should move toward camera-right (-X in OpenGL when looking +Z)
+        val startX = sim.playerPos.x
+        sim.inputMoveX = 1f
+        sim.inputMoveY = 0f
+        repeat(5) { sim.step(0.02f) }
+        assertTrue(sim.playerPos.x < startX)
+
+        // Pushing joystick LEFT (-1) should move toward camera-left (+X in OpenGL when looking +Z)
+        val afterRightX = sim.playerPos.x
+        sim.inputMoveX = -1f
+        repeat(10) { sim.step(0.02f) }
+        assertTrue(sim.playerPos.x > afterRightX)
     }
 
     @Test
@@ -175,6 +205,9 @@ class HaftKhanGameTests {
             assertNotNull(Localization.trialText(trial, AppLanguage.EN).title)
             assertNotNull(Localization.trialText(trial, AppLanguage.FA).title)
         }
+        assertEquals(Localization.enKeys(), Localization.faKeys())
+        assertTrue(Localization.format("fps_fmt", AppLanguage.FA, 60).contains("۶۰"))
+        assertEquals("فوق‌العاده", Localization.presetLabel(GraphicsPreset.ULTRA, AppLanguage.FA))
         assertTrue(AppLanguage.FA.isRtl)
         assertFalse(AppLanguage.EN.isRtl)
     }

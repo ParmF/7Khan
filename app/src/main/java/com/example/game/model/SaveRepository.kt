@@ -210,9 +210,10 @@ private class MiniJson(private val s: String) {
 class SaveRepository(context: Context) {
     private val file = File(context.filesDir, "haft_khan_save.json")
 
-    fun load(): SaveData {
-        if (!file.exists()) return SaveData()
-        return runCatching { SaveSerializer.fromJson(file.readText()) }.getOrElse { SaveData() }
+    fun load(defaultLanguage: AppLanguage = AppLanguage.EN): SaveData {
+        if (!file.exists()) return SaveData(settings = GameSettings(language = defaultLanguage))
+        return runCatching { SaveSerializer.fromJson(file.readText()) }
+            .getOrElse { SaveData(settings = GameSettings(language = defaultLanguage)) }
     }
 
     fun save(data: SaveData) {

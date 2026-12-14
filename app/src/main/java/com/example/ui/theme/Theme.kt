@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.game.model.AppLanguage
 
 private val HaftKhanDarkScheme = darkColorScheme(
     primary = BurnishedGold,
@@ -39,11 +40,12 @@ private val HaftKhanShapes = Shapes(
 
 @Composable
 fun HaftKhanTheme(
+    language: AppLanguage = AppLanguage.EN,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
         colorScheme = HaftKhanDarkScheme,
-        typography = Typography,
+        typography = typographyFor(language),
         shapes = HaftKhanShapes,
         content = content
     )

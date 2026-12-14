@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.Locale
 import kotlin.math.abs
 
 data class AppUiState(
@@ -59,7 +60,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadInitialState(): AppUiState {
-        val loaded = saveRepo.load()
+        val sysLang = if (Locale.getDefault().language.equals("fa", ignoreCase = true)) {
+            AppLanguage.FA
+        } else {
+            AppLanguage.EN
+        }
+        val loaded = saveRepo.load(defaultLanguage = sysLang)
         val profile = GraphicsProfiler.resolveProfile(loaded.settings.graphicsPreset, detectedTier)
         return AppUiState(
             progress = loaded.progress,
@@ -221,6 +227,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetHudLayout() {
         updateSettings { it.copy(hudLayout = HudLayoutConfig()) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        audioEngine.stopNarration()
+        updateSettings { it.copy(language = language) }
+    }
+
+    fun toggleLanguage() {
+        val next = if (_uiState.value.settings.language == AppLanguage.EN) AppLanguage.FA else AppLanguage.EN
+        setLanguage(next)
     }
 
     // Touch & Camera controls

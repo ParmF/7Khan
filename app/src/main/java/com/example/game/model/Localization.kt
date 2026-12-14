@@ -1,5 +1,7 @@
 package com.example.game.model
 
+import java.util.Locale
+
 object Localization {
 
     data class TrialText(
@@ -25,10 +27,39 @@ object Localization {
         AppLanguage.FA -> faMap[key] ?: enMap[key] ?: key
     }
 
+    fun format(key: String, lang: AppLanguage, vararg args: Any): String {
+        val formatted = String.format(Locale.US, text(key, lang), *args)
+        return localizeDigits(formatted, lang)
+    }
+
+    fun localizeDigits(input: String, lang: AppLanguage): String {
+        if (lang != AppLanguage.FA) return input
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            if (ch in '0'..'9') {
+                sb.append(('۰'.code + (ch - '0')).toChar())
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun presetLabel(preset: GraphicsPreset, lang: AppLanguage): String = when (preset) {
+        GraphicsPreset.AUTO -> text("preset_auto", lang)
+        GraphicsPreset.LOW -> text("preset_low", lang)
+        GraphicsPreset.MEDIUM -> text("preset_medium", lang)
+        GraphicsPreset.HIGH -> text("preset_high", lang)
+        GraphicsPreset.ULTRA -> text("preset_ultra", lang)
+    }
+
     fun trialText(trial: TrialId, lang: AppLanguage): TrialText = when (lang) {
         AppLanguage.EN -> enTrials[trial]!!
         AppLanguage.FA -> faTrials[trial]!!
     }
+
+    fun enKeys(): Set<String> = enMap.keys
+    fun faKeys(): Set<String> = faMap.keys
 
     private val enTrials = mapOf(
         TrialId.KHAN_1_LION to TrialText(
@@ -220,7 +251,19 @@ object Localization {
         "toast_spring_found" to "Hidden Spring Reached — Hydrated!",
         "toast_phase_2" to "Phase II: Demon Minions Summoned!",
         "toast_phase_3" to "Phase III: Div-e Sepid Enraged!",
-        "toast_babr_unlocked" to "Unlocked: Babr-e Bayan Tiger Armor!"
+        "toast_babr_unlocked" to "Unlocked: Babr-e Bayan Tiger Armor!",
+        "armor_bonus_fmt" to "+%d%% Armor",
+        "level_fmt" to "%s (Lv %d/5)",
+        "fps_fmt" to "%d FPS",
+        "meters_fmt" to "%dm",
+        "phase_fmt" to " (P%d)",
+        "joy_short" to "JOY",
+        "preset_auto" to "AUTO",
+        "preset_low" to "LOW",
+        "preset_medium" to "MEDIUM",
+        "preset_high" to "HIGH",
+        "preset_ultra" to "ULTRA",
+        "quality_summary_fmt" to "%s (%s • %d FPS)"
     )
 
     private val faMap = mapOf(
@@ -309,6 +352,18 @@ object Localization {
         "toast_spring_found" to "چشمه پنهان یافت شد!",
         "toast_phase_2" to "مرحله دوم: احضار دیوان!",
         "toast_phase_3" to "مرحله سوم: خشم دیو سپید!",
-        "toast_babr_unlocked" to "زره ببر بیان آزاد شد!"
+        "toast_babr_unlocked" to "زره ببر بیان آزاد شد!",
+        "armor_bonus_fmt" to "+%d٪ زره",
+        "level_fmt" to "%s (سطح %d/۵)",
+        "fps_fmt" to "%d فریم",
+        "meters_fmt" to "%d متر",
+        "phase_fmt" to " (مرحله %d)",
+        "joy_short" to "حرکت",
+        "preset_auto" to "خودکار",
+        "preset_low" to "کم",
+        "preset_medium" to "متوسط",
+        "preset_high" to "بالا",
+        "preset_ultra" to "فوق‌العاده",
+        "quality_summary_fmt" to "%s (%s • %d فریم)"
     )
 }

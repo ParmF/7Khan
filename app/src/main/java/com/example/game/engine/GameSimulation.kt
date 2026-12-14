@@ -151,7 +151,7 @@ class GameSimulation {
         rakhsh.mounted = false
         rakhsh.hp = 180f + progress.enduranceLevel * 20f
         rakhsh.maxHp = rakhsh.hp
-        rakhsh.pos.set(2.5f, terrainHeight(2.5f, -11f), -11f)
+        rakhsh.pos.set(4.4f, terrainHeight(4.4f, -10f), -10f)
         rakhsh.yawDeg = 0f
         rakhsh.kickCooldown = 0f
 
@@ -375,8 +375,8 @@ class GameSimulation {
             val yawRad = cameraYawDeg * Math3D.DEG_TO_RAD
             val forwardX = sin(yawRad)
             val forwardZ = cos(yawRad)
-            val rightX = cos(yawRad)
-            val rightZ = -sin(yawRad)
+            val rightX = -cos(yawRad)
+            val rightZ = sin(yawRad)
 
             val worldMoveX = forwardX * ny + rightX * nx
             val worldMoveZ = forwardZ * ny + rightZ * nx
@@ -452,7 +452,7 @@ class GameSimulation {
         } else {
             // Trots gently behind Rostam when dismounted
             val d = rakhsh.pos.distXZ(playerPos)
-            if (d > 5.5f) {
+            if (d > 6.5f) {
                 val ang = Math3D.angleBetweenXZDeg(rakhsh.pos.x, rakhsh.pos.z, playerPos.x, playerPos.z)
                 rakhsh.yawDeg = Math3D.lerpAngleDeg(rakhsh.yawDeg, ang, dt * 5f)
                 rakhsh.pos.x += Math3D.forwardX(rakhsh.yawDeg) * 5.5f * dt
@@ -508,7 +508,7 @@ class GameSimulation {
             if (e.kind == EnemyKind.DRAGON) {
                 val wantAir = (e.hp / e.maxHp) in 0.35f..0.72f
                 e.isAirborne = wantAir
-                val targetY = terrainHeight(e.pos.x, e.pos.z) + if (wantAir) 4.2f else 0f
+                val targetY = terrainHeight(e.pos.x, e.pos.z) + if (wantAir) 2.5f else 0f
                 e.pos.y = Math3D.lerp(e.pos.y, targetY, dt * 2.5f)
             } else {
                 e.pos.y = terrainHeight(e.pos.x, e.pos.z)
@@ -719,7 +719,7 @@ class GameSimulation {
         if (rakhsh.mounted) {
             rakhsh.mounted = false
             playerPos.y = terrainHeight(playerPos.x, playerPos.z)
-        } else if (playerPos.distXZ(rakhsh.pos) <= 5.5f) {
+        } else if (playerPos.distXZ(rakhsh.pos) <= 3.6f) {
             rakhsh.mounted = true
             playerPos.set(rakhsh.pos.x, rakhsh.pos.y + 1.05f, rakhsh.pos.z)
         }
@@ -794,8 +794,10 @@ class GameSimulation {
         }
 
         var hitAny = false
+        val isJumping = playerPos.y - terrainHeight(playerPos.x, playerPos.z) > 0.35f
         for (e in enemies) {
-            if (e.state == AiState.DEFEATED || e.isAirborne) continue
+            if (e.state == AiState.DEFEATED) continue
+            if (e.isAirborne && !isJumping) continue
             if (playerPos.distXZ(e.pos) <= reach + e.scale * 0.5f) {
                 val effectiveDmg = if (e.kind == EnemyKind.JADU_SORCERESS && !e.revealed) dmg * 0.15f else dmg
                 damageEnemy(e, effectiveDmg, staggerDmg * (if (attackIsHeavy) 1.5f else 1f), isFire = false)
@@ -1023,7 +1025,7 @@ class GameSimulation {
             rakhshHp = rakhsh.hp,
             rakhshMaxHp = rakhsh.maxHp,
             isMounted = rakhsh.mounted,
-            canMountRakhsh = currentTrial.allowsRakhsh && rakhsh.hp > 0f && (rakhsh.mounted || playerPos.distXZ(rakhsh.pos) <= 5.5f),
+            canMountRakhsh = currentTrial.allowsRakhsh && rakhsh.hp > 0f && (rakhsh.mounted || playerPos.distXZ(rakhsh.pos) <= 3.6f),
             thirst = thirst,
             heat = heat,
             equippedWeapon = equippedWeapon,

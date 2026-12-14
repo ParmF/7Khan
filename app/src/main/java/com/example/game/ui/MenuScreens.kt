@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -53,6 +56,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,11 +66,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.model.AppLanguage
@@ -95,7 +101,8 @@ fun MainMenuScreen(
     onPlay: () -> Unit,
     onTrialSelect: () -> Unit,
     onSkillArmory: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onToggleLanguage: () -> Unit
 ) {
     val lang = state.settings.language
     Box(modifier = Modifier.fillMaxSize().background(ObsidianNight)) {
@@ -135,6 +142,30 @@ fun MainMenuScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        OutlinedButton(
+                            onClick = onToggleLanguage,
+                            modifier = Modifier.height(48.dp).testTag("language_toggle_button"),
+                            border = BorderStroke(1.dp, BurnishedGold.copy(alpha = 0.75f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = LapisDeep.copy(alpha = 0.82f),
+                                contentColor = BrightGold
+                            ),
+                            shape = RoundedCornerShape(24.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp)
+                        ) {
+                            Icon(Icons.Default.Language, contentDescription = Localization.text("language", lang), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (lang == AppLanguage.EN) "فارسی" else "English",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     PersianOrnamentHeader(
                         title = Localization.gameTitle(lang),
                         subtitle = Localization.gameSubtitle(lang)
@@ -144,8 +175,8 @@ fun MainMenuScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StatBadge("${Localization.text("xp_label", lang)}: ${state.progress.xp}")
-                        StatBadge("${Localization.text("skill_points", lang)}: ${state.progress.skillPoints}")
+                        StatBadge("${Localization.text("xp_label", lang)}: ${Localization.localizeDigits("${state.progress.xp}", lang)}")
+                        StatBadge("${Localization.text("skill_points", lang)}: ${Localization.localizeDigits("${state.progress.skillPoints}", lang)}")
                     }
                 }
 
@@ -155,7 +186,7 @@ fun MainMenuScreen(
                 ) {
                     val hasProgress = state.progress.highestUnlockedTrial > 1 || state.progress.completedTrials.isNotEmpty()
                     val playLabel = if (hasProgress) {
-                        "${Localization.text("continue_trial", lang)} ${state.progress.highestUnlockedTrial}"
+                        "${Localization.text("continue_trial", lang)} ${Localization.localizeDigits("${state.progress.highestUnlockedTrial}", lang)}"
                     } else {
                         Localization.text("play_campaign", lang)
                     }
@@ -328,8 +359,8 @@ fun SkillArmoryScreen(
         ) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatBadge("${Localization.text("skill_points", lang)}: ${p.skillPoints}")
-                    StatBadge("${Localization.text("xp_label", lang)}: ${p.xp}")
+                    StatBadge("${Localization.text("skill_points", lang)}: ${Localization.localizeDigits("${p.skillPoints}", lang)}")
+                    StatBadge("${Localization.text("xp_label", lang)}: ${Localization.localizeDigits("${p.xp}", lang)}")
                 }
             }
             item {
@@ -339,7 +370,7 @@ fun SkillArmoryScreen(
                 SkillUpgradeCard(
                     title = Localization.text("branch_strength", lang),
                     desc = Localization.text("branch_strength_desc", lang),
-                    level = p.strengthLevel,
+                    levelLabel = Localization.format("level_fmt", lang, Localization.text("branch_strength", lang), p.strengthLevel),
                     canUpgrade = p.skillPoints > 0 && p.strengthLevel < 5,
                     upgradeLabel = Localization.text("upgrade", lang),
                     onUpgrade = { onUpgradeSkill(SkillBranch.STRENGTH) }
@@ -349,7 +380,7 @@ fun SkillArmoryScreen(
                 SkillUpgradeCard(
                     title = Localization.text("branch_archery", lang),
                     desc = Localization.text("branch_archery_desc", lang),
-                    level = p.archeryLevel,
+                    levelLabel = Localization.format("level_fmt", lang, Localization.text("branch_archery", lang), p.archeryLevel),
                     canUpgrade = p.skillPoints > 0 && p.archeryLevel < 5,
                     upgradeLabel = Localization.text("upgrade", lang),
                     onUpgrade = { onUpgradeSkill(SkillBranch.ARCHERY) }
@@ -359,7 +390,7 @@ fun SkillArmoryScreen(
                 SkillUpgradeCard(
                     title = Localization.text("branch_endurance", lang),
                     desc = Localization.text("branch_endurance_desc", lang),
-                    level = p.enduranceLevel,
+                    levelLabel = Localization.format("level_fmt", lang, Localization.text("branch_endurance", lang), p.enduranceLevel),
                     canUpgrade = p.skillPoints > 0 && p.enduranceLevel < 5,
                     upgradeLabel = Localization.text("upgrade", lang),
                     onUpgrade = { onUpgradeSkill(SkillBranch.ENDURANCE) }
@@ -393,8 +424,8 @@ fun SkillArmoryScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(title, style = MaterialTheme.typography.titleMedium, color = ParchmentCream)
                             Text(
-                                if (unlocked) "+${(armor.defenseBonus * 100).roundToInt()}% Armor"
-                                else Localization.text("locked_trial", lang).format(armor.requiredTrial),
+                                if (unlocked) Localization.format("armor_bonus_fmt", lang, (armor.defenseBonus * 100).roundToInt())
+                                else Localization.format("locked_trial", lang, armor.requiredTrial),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (unlocked) TurquoiseGem else Color.Gray
                             )
@@ -417,7 +448,7 @@ fun SkillArmoryScreen(
 private fun SkillUpgradeCard(
     title: String,
     desc: String,
-    level: Int,
+    levelLabel: String,
     canUpgrade: Boolean,
     upgradeLabel: String,
     onUpgrade: () -> Unit
@@ -432,7 +463,7 @@ private fun SkillUpgradeCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("$title (Lv $level/5)", style = MaterialTheme.typography.titleMedium, color = BrightGold)
+                Text(levelLabel, style = MaterialTheme.typography.titleMedium, color = BrightGold)
                 Text(desc, style = MaterialTheme.typography.bodyMedium, color = ParchmentCream.copy(alpha = 0.8f))
             }
             Spacer(Modifier.width(8.dp))
@@ -447,6 +478,7 @@ private fun SkillUpgradeCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: AppUiState,
@@ -475,17 +507,27 @@ fun SettingsScreen(
         ) {
             item {
                 Text(
-                    "${Localization.text("graphics_quality", lang)} (${state.qualityProfile.resolvedTier.name} • ${state.qualityProfile.targetFps} FPS)",
+                    Localization.format(
+                        "quality_summary_fmt",
+                        lang,
+                        Localization.text("graphics_quality", lang),
+                        Localization.presetLabel(state.qualityProfile.resolvedTier, lang),
+                        state.qualityProfile.targetFps
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     color = BrightGold
                 )
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     GraphicsPreset.entries.forEach { preset ->
                         FilterChip(
                             selected = s.graphicsPreset == preset,
                             onClick = { onUpdateSettings { it.copy(graphicsPreset = preset) } },
-                            label = { Text(preset.name, style = MaterialTheme.typography.labelSmall) },
+                            label = { Text(Localization.presetLabel(preset, lang), style = MaterialTheme.typography.labelSmall) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = BurnishedGold,
                                 selectedLabelColor = ObsidianNight
@@ -590,7 +632,7 @@ fun HudCustomizerScreen(
             Text(Localization.text("hud_drag_hint", lang), style = MaterialTheme.typography.bodyMedium, color = ParchmentCream)
             Spacer(Modifier.height(8.dp))
             SettingSliderRow(
-                label = "${Localization.text("btn_scale", lang)}: ${(layout.buttonScale * 100).roundToInt()}%",
+                label = "${Localization.text("btn_scale", lang)}: ${Localization.localizeDigits("${(layout.buttonScale * 100).roundToInt()}%", lang)}",
                 value = layout.buttonScale,
                 range = 0.75f..1.35f,
                 onChange = { v -> onUpdateHud { it.copy(buttonScale = v) } }
@@ -603,37 +645,29 @@ fun HudCustomizerScreen(
             }
         }
 
-        // Draggable button proxies
-        DraggableHudProxy(
-            label = "JOY",
-            offset = layout.joystickOffset,
-            modifier = Modifier.align(Alignment.BottomStart).padding(24.dp),
-            onDrag = { dx, dy -> onUpdateHud { it.copy(joystickOffset = HudButtonOffset(it.joystickOffset.dx + dx, it.joystickOffset.dy + dy)) } }
-        )
-        DraggableHudProxy(
-            label = Localization.text("attack", lang),
-            offset = layout.attackOffset,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 28.dp),
-            onDrag = { dx, dy -> onUpdateHud { it.copy(attackOffset = HudButtonOffset(it.attackOffset.dx + dx, it.attackOffset.dy + dy)) } }
-        )
-        DraggableHudProxy(
-            label = Localization.text("heavy", lang),
-            offset = layout.heavyOffset,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 104.dp, bottom = 28.dp),
-            onDrag = { dx, dy -> onUpdateHud { it.copy(heavyOffset = HudButtonOffset(it.heavyOffset.dx + dx, it.heavyOffset.dy + dy)) } }
-        )
-        DraggableHudProxy(
-            label = Localization.text("dodge", lang),
-            offset = layout.dodgeOffset,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 108.dp),
-            onDrag = { dx, dy -> onUpdateHud { it.copy(dodgeOffset = HudButtonOffset(it.dodgeOffset.dx + dx, it.dodgeOffset.dy + dy)) } }
-        )
-        DraggableHudProxy(
-            label = Localization.text("bow", lang),
-            offset = layout.bowOffset,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 104.dp, bottom = 108.dp),
-            onDrag = { dx, dy -> onUpdateHud { it.copy(bowOffset = HudButtonOffset(it.bowOffset.dx + dx, it.bowOffset.dy + dy)) } }
-        )
+        // Draggable button proxies in physical LTR layout matching gameplay HUD
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                DraggableHudProxy(
+                    label = Localization.text("joy_short", lang),
+                    offset = layout.joystickOffset,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(24.dp),
+                    onDrag = { dx, dy -> onUpdateHud { it.copy(joystickOffset = HudButtonOffset(it.joystickOffset.dx + dx, it.joystickOffset.dy + dy)) } }
+                )
+                DraggableHudProxy(
+                    label = Localization.text("attack", lang),
+                    offset = layout.attackOffset,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+                    onDrag = { dx, dy -> onUpdateHud { it.copy(attackOffset = HudButtonOffset(it.attackOffset.dx + dx, it.attackOffset.dy + dy)) } }
+                )
+                DraggableHudProxy(
+                    label = Localization.text("jump", lang),
+                    offset = layout.jumpOffset,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 104.dp, bottom = 24.dp),
+                    onDrag = { dx, dy -> onUpdateHud { it.copy(jumpOffset = HudButtonOffset(it.jumpOffset.dx + dx, it.jumpOffset.dy + dy)) } }
+                )
+            }
+        }
     }
 }
 

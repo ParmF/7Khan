@@ -1,0 +1,1123 @@
+package com.example.game.engine
+
+import com.example.game.model.ArrowType
+import com.example.game.model.CameraMode
+import com.example.game.model.HudSnapshot
+import com.example.game.model.PlayerProgress
+import com.example.game.model.TrialId
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+enum class SfxEvent {
+    GORZ_SWING,
+    SWORD_SLASH,
+    BOW_SHOT,
+    HIT_IMPACT,
+    HEAVY_SLAM,
+    DODGE_WOOSH,
+    RAKHSH_KICK,
+    ENEMY_ROAR,
+    FIRE_BREATH,
+    CRYSTAL_SHATTER,
+    SPRING_HEAL
+}
+
+class GameSimulation {
+    companion object {
+        const val MAX_PROJECTILES = 40
+        const val MAX_PARTICLES = 180
+    }
+
+    var currentTrial: TrialId = TrialId.KHAN_1_LION
+        private set
+    var environment: TrialEnvironment = buildEnvironment(TrialId.KHAN_1_LION)
+        private set
+
+    // Player state
+    val playerPos = Vec3(0f, 0f, 0f)
+    var playerVelY = 0f
+    var playerYawDeg = 0f
+    var cameraYawDeg = 0f
+    var cameraPitchDeg = 18f
+    var cameraMode = CameraMode.THIRD_PERSON
+    var playerHp = 140f
+    var playerMaxHp = 140f
+    var stamina = 100f
+    var maxStamina = 100f
+    var thirst = 100f
+    var heat = 0f
+
+    var equippedWeapon = com.example.game.model.WeaponType.GORZ
+    var selectedArrow = ArrowType.IRON
+    var arrowsRemaining = 24
+    var isAimingBow = false
+    var isBlocking = false
+
+    // Combat animation & feel
+    var comboStep = 0
+    var attackTimer = 0f
+    var attackIsHeavy = false
+    var attackWindowOpen = false
+    var dodgeTimer = 0f
+    var hitStopTimer = 0f
+    var cameraShake = 0f
+    var playerHitFlash = 0f
+    var playerAnimTime = 0f
+    var moveSpeedCurrent = 0f
+
+    // Progression modifiers
+    private var meleeMult = 1f
+    private var archeryMult = 1f
+    private var damageReduction = 0f
+
+    // Allies & Entities
+    val rakhsh = RakhshState()
+    val ramGuide = RamGuideState()
+    val enemies = mutableListOf<EnemyEntity>()
+    val props = mutableListOf<PropEntity>()
+    val projectiles = Array(MAX_PROJECTILES) { ProjectileEntity() }
+    val particles = Array(MAX_PARTICLES) { ParticleEntity() }
+
+    // Trial state
+    var trialCompleted = false
+        private set
+    var trialFailed = false
+        private set
+    var toastKey: String? = null
+        private set
+    private var toastTimer = 0f
+    private var nextEntityId = 1
+    private val rng = Random(42)
+
+    // Input state
+    var inputMoveX = 0f
+    var inputMoveY = 0f
+
+    var onSfx: ((SfxEvent) -> Unit)? = null
+
+    fun terrainHeight(x: Float, z: Float): Float {
+        return when (currentTrial) {
+            TrialId.KHAN_1_LION -> 0.15f * sin(x * 0.12f) * cos(z * 0.12f)
+            TrialId.KHAN_2_DESERT -> 0.85f * sin(x * 0.08f) + 0.55f * cos(z * 0.1f)
+            TrialId.KHAN_3_DRAGON -> {
+                val edge = (sqrt(x * x + z * z) - 24f).coerceAtLeast(0f)
+                0.25f * sin(x * 0.15f) + edge * 0.18f
+            }
+            TrialId.KHAN_4_SORCERESS -> 0.20f * cos(x * 0.14f) * sin(z * 0.14f)
+            TrialId.KHAN_5_OLAD -> 0.6f * sin(x * 0.09f) * cos(z * 0.09f) + 0.3f * cos(z * 0.06f)
+            TrialId.KHAN_6_ARZHANG -> 0.35f * sin(x * 0.13f + z * 0.08f)
+            TrialId.KHAN_7_DIV_SEPID -> {
+                val bowl = (sqrt(x * x + z * z) - 26f).coerceAtLeast(0f) * 0.25f
+                bowl + 0.18f * sin(x * 0.2f) * cos(z * 0.2f)
+            }
+        }
+    }
+
+    fun startTrial(trial: TrialId, progress: PlayerProgress) {
+        currentTrial = trial
+        environment = buildEnvironment(trial)
+        meleeMult = progress.meleeMultiplier()
+        archeryMult = progress.archeryMultiplier()
+        damageReduction = progress.damageReduction()
+
+        playerMaxHp = progress.maxHealth()
+        playerHp = playerMaxHp
+        maxStamina = progress.maxStamina()
+        stamina = maxStamina
+        thirst = 100f
+        heat = if (trial == TrialId.KHAN_2_DESERT) 35f else 0f
+
+        playerPos.set(0f, terrainHeight(0f, -12f), -12f)
+        playerVelY = 0f
+        playerYawDeg = 0f
+        cameraYawDeg = 0f
+        cameraPitchDeg = 16f
+        arrowsRemaining = 24 + progress.archeryLevel * 4
+        isAimingBow = false
+        isBlocking = false
+        attackTimer = 0f
+        dodgeTimer = 0f
+        hitStopTimer = 0f
+        cameraShake = 0f
+        comboStep = 0
+        trialCompleted = false
+        trialFailed = false
+        toastKey = null
+        toastTimer = 0f
+
+        rakhsh.mounted = false
+        rakhsh.hp = 180f + progress.enduranceLevel * 20f
+        rakhsh.maxHp = rakhsh.hp
+        rakhsh.pos.set(2.5f, terrainHeight(2.5f, -11f), -11f)
+        rakhsh.yawDeg = 0f
+        rakhsh.kickCooldown = 0f
+
+        ramGuide.active = (trial == TrialId.KHAN_2_DESERT)
+        ramGuide.pos.set(0f, terrainHeight(0f, -4f), -4f)
+        ramGuide.yawDeg = 0f
+
+        enemies.clear()
+        props.clear()
+        projectiles.forEach { it.active = false }
+        particles.forEach { it.active = false }
+
+        populateTrial(trial)
+    }
+
+    private fun populateTrial(trial: TrialId) {
+        // Monumental Persepolis columns & Persian stone archways around the arena
+        for (i in 0 until 8) {
+            val angle = (i / 8f) * 6.28318f
+            val dist = 24f + (i % 2) * 5f
+            val px = cos(angle) * dist
+            val pz = sin(angle) * dist
+            val kind = when {
+                i == 2 || i == 6 -> PropKind.PERSIAN_GATE
+                trial == TrialId.KHAN_7_DIV_SEPID -> if (i % 2 == 0) PropKind.PERSEPOLIS_COLUMN else PropKind.STALAGMITE
+                trial == TrialId.KHAN_6_ARZHANG -> if (i % 2 == 0) PropKind.PERSEPOLIS_COLUMN else PropKind.BOULDER
+                i % 2 == 0 -> PropKind.PERSEPOLIS_COLUMN
+                else -> PropKind.BOULDER
+            }
+            props.add(
+                PropEntity(
+                    kind = kind,
+                    pos = Vec3(px, terrainHeight(px, pz), pz),
+                    scale = 1.0f + (i % 3) * 0.22f,
+                    yawDeg = i * 45f
+                )
+            )
+        }
+
+        // Royal Persian Fire Altars & Banners flanking the entry path
+        props.add(PropEntity(PropKind.FIRE_ALTAR, Vec3(-4.5f, terrainHeight(-4.5f, -7f), -7f), 1.0f, 15f))
+        props.add(PropEntity(PropKind.FIRE_ALTAR, Vec3(4.5f, terrainHeight(4.5f, -7f), -7f), 1.0f, -15f))
+        props.add(PropEntity(PropKind.BANNER, Vec3(-6.2f, terrainHeight(-6.2f, -10f), -10f), 1.0f, 10f))
+        props.add(PropEntity(PropKind.BANNER, Vec3(6.2f, terrainHeight(6.2f, -10f), -10f), 1.0f, -10f))
+
+        when (trial) {
+            TrialId.KHAN_1_LION -> {
+                props.add(PropEntity(PropKind.CAMPFIRE, Vec3(-2.5f, terrainHeight(-2.5f, -11f), -11f)))
+                props.add(PropEntity(PropKind.AMPHORA, Vec3(-3.8f, terrainHeight(-3.8f, -11.5f), -11.5f), 0.9f))
+                for (i in 0 until 32) {
+                    val a = i * 0.85f
+                    val r = 7.5f + (i % 8) * 3.6f
+                    val rx = cos(a) * r
+                    val rz = sin(a) * r
+                    props.add(PropEntity(PropKind.REED_CLUSTER, Vec3(rx, terrainHeight(rx, rz), rz), 1.05f + (i % 3) * 0.15f))
+                }
+                enemies.add(
+                    EnemyEntity(
+                        id = nextEntityId++, kind = EnemyKind.LION, nameKey = "boss_lion",
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 12f), 12f),
+                        hp = 260f, maxHp = 260f, scale = 1.25f, speed = 5.6f, attackRange = 2.5f, attackDamage = 18f
+                    )
+                )
+            }
+            TrialId.KHAN_2_DESERT -> {
+                for (i in 0 until 16) {
+                    val px = -22f + (i * 7.3f % 44f)
+                    val pz = -18f + ((i * 11.7f) % 40f)
+                    props.add(PropEntity(PropKind.BOULDER, Vec3(px, terrainHeight(px, pz), pz), 1.15f + (i % 3) * 0.35f, i * 37f))
+                }
+                val sx = 4f; val sz = 28f
+                props.add(PropEntity(PropKind.OASIS_SPRING, Vec3(sx, terrainHeight(sx, sz), sz), 2.8f))
+                props.add(PropEntity(PropKind.PERSIAN_GATE, Vec3(sx, terrainHeight(sx, sz + 6f), sz + 6f), 1.1f, 0f))
+                props.add(PropEntity(PropKind.AMPHORA, Vec3(sx - 2.2f, terrainHeight(sx - 2.2f, sz - 1.5f), sz - 1.5f), 1.0f))
+                props.add(PropEntity(PropKind.PALM_TREE, Vec3(sx - 3.8f, terrainHeight(sx - 3.8f, sz + 2f), sz + 2f)))
+                props.add(PropEntity(PropKind.PALM_TREE, Vec3(sx + 3.8f, terrainHeight(sx + 3.8f, sz + 2.5f), sz + 2.5f)))
+            }
+            TrialId.KHAN_3_DRAGON -> {
+                for (i in 0 until 10) {
+                    val a = i * 0.65f + 0.3f
+                    val px = cos(a) * 19f
+                    val pz = sin(a) * 19f
+                    props.add(PropEntity(PropKind.STALAGMITE, Vec3(px, terrainHeight(px, pz), pz), 1.1f, i * 40f))
+                }
+                enemies.add(
+                    EnemyEntity(
+                        id = nextEntityId++, kind = EnemyKind.DRAGON, nameKey = "boss_dragon",
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 15f), 15f),
+                        hp = 420f, maxHp = 420f, scale = 1.35f, speed = 4.6f, attackRange = 4.4f, attackDamage = 24f
+                    )
+                )
+            }
+            TrialId.KHAN_4_SORCERESS -> {
+                props.add(PropEntity(PropKind.OASIS_SPRING, Vec3(0f, terrainHeight(0f, 4f), 4f), 2.4f))
+                props.add(PropEntity(PropKind.AMPHORA, Vec3(-2.6f, terrainHeight(-2.6f, 2.8f), 2.8f), 1.0f))
+                props.add(PropEntity(PropKind.AMPHORA, Vec3(2.6f, terrainHeight(2.6f, 2.8f), 2.8f), 1.0f))
+                props.add(PropEntity(PropKind.PALM_TREE, Vec3(-6f, terrainHeight(-6f, 6f), 6f)))
+                props.add(PropEntity(PropKind.PALM_TREE, Vec3(6f, terrainHeight(6f, 6f), 6f)))
+                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(-10f, terrainHeight(-10f, 2f), 2f)))
+                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(10f, terrainHeight(10f, 2f), 2f)))
+                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(0f, terrainHeight(0f, 16f), 16f)))
+                enemies.add(
+                    EnemyEntity(
+                        id = nextEntityId++, kind = EnemyKind.JADU_SORCERESS, nameKey = "boss_jadu",
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 12f), 12f),
+                        hp = 380f, maxHp = 380f, scale = 1.15f, speed = 4.4f, attackRange = 3.2f, attackDamage = 22f,
+                        revealed = false
+                    )
+                )
+            }
+            TrialId.KHAN_5_OLAD -> {
+                for (i in 0 until 10) {
+                    val a = i * 0.62f
+                    val px = cos(a) * 18f
+                    val pz = sin(a) * 18f
+                    props.add(PropEntity(PropKind.PALM_TREE, Vec3(px, terrainHeight(px, pz), pz), 0.9f))
+                }
+                props.add(PropEntity(PropKind.PERSIAN_GATE, Vec3(0f, terrainHeight(0f, 21f), 21f), 1.2f, 0f))
+                enemies.add(
+                    EnemyEntity(
+                        id = nextEntityId++, kind = EnemyKind.OLAD_CHAMPION, nameKey = "boss_olad",
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 14f), 14f),
+                        hp = 400f, maxHp = 400f, scale = 1.1f, speed = 5.0f, attackRange = 2.8f, attackDamage = 22f
+                    )
+                )
+            }
+            TrialId.KHAN_6_ARZHANG -> {
+                props.add(PropEntity(PropKind.CAMPFIRE, Vec3(-5f, terrainHeight(-5f, 4f), 4f)))
+                props.add(PropEntity(PropKind.CAMPFIRE, Vec3(5f, terrainHeight(5f, 4f), 4f)))
+                props.add(PropEntity(PropKind.PERSIAN_GATE, Vec3(0f, terrainHeight(0f, 23f), 23f), 1.25f, 0f))
+                val scoutOffsets = listOf(-7f to 4f, 7f to 4f, 0f to 8f)
+                for ((sx, sz) in scoutOffsets) {
+                    enemies.add(
+                        EnemyEntity(
+                            id = nextEntityId++, kind = EnemyKind.DEMON_MINION, nameKey = "boss_arzhang",
+                            isBoss = false, pos = Vec3(sx, terrainHeight(sx, sz), sz),
+                            hp = 110f, maxHp = 110f, scale = 0.95f, speed = 4.0f, attackRange = 2.2f, attackDamage = 14f
+                        )
+                    )
+                }
+                enemies.add(
+                    EnemyEntity(
+                        id = nextEntityId++, kind = EnemyKind.ARZHANG_DIV, nameKey = "boss_arzhang",
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 17f), 17f),
+                        hp = 480f, maxHp = 480f, scale = 1.38f, speed = 4.3f, attackRange = 3.2f, attackDamage = 26f
+                    )
+                )
+            }
+            TrialId.KHAN_7_DIV_SEPID -> {
+                props.add(PropEntity(PropKind.FIRE_ALTAR, Vec3(-9f, terrainHeight(-9f, 4f), 4f), 1.2f, 25f))
+                props.add(PropEntity(PropKind.FIRE_ALTAR, Vec3(9f, terrainHeight(9f, 4f), 4f), 1.2f, -25f))
+                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(-12f, terrainHeight(-12f, 14f), 14f), 1.3f))
+                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(12f, terrainHeight(12f, 14f), 14f), 1.3f))
+                for (i in 0 until 8) {
+                    val a = i * 0.78f + 0.2f
+                    val px = cos(a) * 20f
+                    val pz = sin(a) * 20f
+                    props.add(PropEntity(PropKind.STALAGMITE, Vec3(px, terrainHeight(px, pz), pz), 1.35f, i * 45f))
+                }
+                enemies.add(
+                    EnemyEntity(
+                        id = nextEntityId++, kind = EnemyKind.DIV_E_SEPID, nameKey = "boss_div_sepid",
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 16f), 16f),
+                        hp = 680f, maxHp = 680f, scale = 1.65f, speed = 4.5f, attackRange = 3.6f, attackDamage = 30f
+                    )
+                )
+            }
+        }
+    }
+
+    fun step(dtRaw: Float) {
+        if (trialCompleted || trialFailed) return
+        val dt = dtRaw.coerceIn(0.001f, 0.05f)
+
+        if (toastTimer > 0f) {
+            toastTimer -= dt
+            if (toastTimer <= 0f) toastKey = null
+        }
+
+        if (cameraShake > 0f) cameraShake = (cameraShake - dt * 2.8f).coerceAtLeast(0f)
+        if (playerHitFlash > 0f) playerHitFlash = (playerHitFlash - dt * 4f).coerceAtLeast(0f)
+
+        if (hitStopTimer > 0f) {
+            hitStopTimer -= dt
+            return
+        }
+
+        updatePlayer(dt)
+        updateRakhsh(dt)
+        updateRamAndDesert(dt)
+        updateEnemies(dt)
+        updateProjectiles(dt)
+        updateParticles(dt)
+        checkAmbientParticles(dt)
+        checkTrialWinLoss()
+    }
+
+    private fun updatePlayer(dt: Float) {
+        if (dodgeTimer > 0f) dodgeTimer -= dt
+        if (attackTimer > 0f) {
+            attackTimer -= dt
+            if (attackWindowOpen && attackTimer < 0.16f) {
+                attackWindowOpen = false
+                resolveMeleeHit()
+            }
+        }
+
+        // Stamina regeneration when not blocking/attacking
+        if (!isBlocking && attackTimer <= 0f && dodgeTimer <= 0f) {
+            val regenRate = if (currentTrial == TrialId.KHAN_2_DESERT && thirst < 35f) 10f else 22f
+            stamina = (stamina + regenRate * dt).coerceAtMost(maxStamina)
+        } else if (isBlocking) {
+            stamina = (stamina - 4f * dt).coerceAtLeast(0f)
+            if (stamina <= 0f) isBlocking = false
+        }
+
+        val len = sqrt(inputMoveX * inputMoveX + inputMoveY * inputMoveY)
+        if (len > 0.05f) {
+            val nx = inputMoveX / len
+            val ny = inputMoveY / len
+            val yawRad = cameraYawDeg * Math3D.DEG_TO_RAD
+            val forwardX = sin(yawRad)
+            val forwardZ = cos(yawRad)
+            val rightX = cos(yawRad)
+            val rightZ = -sin(yawRad)
+
+            val worldMoveX = forwardX * ny + rightX * nx
+            val worldMoveZ = forwardZ * ny + rightZ * nx
+
+            val baseSpeed = when {
+                dodgeTimer > 0f -> 12.5f
+                rakhsh.mounted -> 10.6f
+                isAimingBow -> 3.0f
+                isBlocking -> 2.8f
+                else -> 6.4f
+            }
+            moveSpeedCurrent = baseSpeed * len.coerceAtMost(1f)
+            playerPos.x += worldMoveX * moveSpeedCurrent * dt
+            playerPos.z += worldMoveZ * moveSpeedCurrent * dt
+            val targetYaw = Math3D.angleBetweenXZDeg(0f, 0f, worldMoveX, worldMoveZ)
+            playerYawDeg = Math3D.lerpAngleDeg(playerYawDeg, targetYaw, dt * 12f)
+            playerAnimTime += dt * (if (rakhsh.mounted) 9f else 7f)
+        } else {
+            moveSpeedCurrent = 0f
+            playerAnimTime += dt * 1.5f
+        }
+
+        // Arena boundary clamp
+        val maxR = environment.arenaRadius - 2f
+        val distOrigin = sqrt(playerPos.x * playerPos.x + playerPos.z * playerPos.z)
+        if (distOrigin > maxR) {
+            playerPos.x *= maxR / distOrigin
+            playerPos.z *= maxR / distOrigin
+        }
+
+        // Gravity & ground clamp
+        val groundY = terrainHeight(playerPos.x, playerPos.z) + if (rakhsh.mounted) 1.05f else 0f
+        playerVelY -= 22f * dt
+        playerPos.y += playerVelY * dt
+        if (playerPos.y <= groundY) {
+            playerPos.y = groundY
+            playerVelY = 0f
+        }
+
+        if (rakhsh.mounted) {
+            rakhsh.pos.set(playerPos.x, terrainHeight(playerPos.x, playerPos.z), playerPos.z)
+            rakhsh.yawDeg = playerYawDeg
+        }
+    }
+
+    private fun updateRakhsh(dt: Float) {
+        if (!currentTrial.allowsRakhsh) return
+        if (rakhsh.kickCooldown > 0f) rakhsh.kickCooldown -= dt
+        if (rakhsh.kickAnim > 0f) rakhsh.kickAnim = (rakhsh.kickAnim - dt * 2.5f).coerceAtLeast(0f)
+        if (rakhsh.mounted) {
+            rakhsh.animTime += dt * (if (moveSpeedCurrent > 0.5f) 10f else 1.5f)
+            return
+        }
+
+        // Autonomous ally behavior in Khan 1 (Lion) & following in open trials
+        val lion = enemies.firstOrNull { it.kind == EnemyKind.LION && it.state != AiState.DEFEATED }
+        if (currentTrial == TrialId.KHAN_1_LION && lion != null && rakhsh.hp > 0f) {
+            val d = rakhsh.pos.distXZ(lion.pos)
+            val ang = Math3D.angleBetweenXZDeg(rakhsh.pos.x, rakhsh.pos.z, lion.pos.x, lion.pos.z)
+            rakhsh.yawDeg = Math3D.lerpAngleDeg(rakhsh.yawDeg, ang, dt * 6f)
+            if (d > 3.1f) {
+                rakhsh.pos.x += Math3D.forwardX(rakhsh.yawDeg) * 5.2f * dt
+                rakhsh.pos.z += Math3D.forwardZ(rakhsh.yawDeg) * 5.2f * dt
+                rakhsh.animTime += dt * 7f
+            } else if (rakhsh.kickCooldown <= 0f) {
+                rakhsh.kickCooldown = 3.2f
+                rakhsh.kickAnim = 1f
+                damageEnemy(lion, 26f, 28f, isFire = false)
+                showToast("toast_rakhsh_kick")
+                onSfx?.invoke(SfxEvent.RAKHSH_KICK)
+            }
+            rakhsh.pos.y = terrainHeight(rakhsh.pos.x, rakhsh.pos.z)
+        } else {
+            // Trots gently behind Rostam when dismounted
+            val d = rakhsh.pos.distXZ(playerPos)
+            if (d > 5.5f) {
+                val ang = Math3D.angleBetweenXZDeg(rakhsh.pos.x, rakhsh.pos.z, playerPos.x, playerPos.z)
+                rakhsh.yawDeg = Math3D.lerpAngleDeg(rakhsh.yawDeg, ang, dt * 5f)
+                rakhsh.pos.x += Math3D.forwardX(rakhsh.yawDeg) * 5.5f * dt
+                rakhsh.pos.z += Math3D.forwardZ(rakhsh.yawDeg) * 5.5f * dt
+                rakhsh.animTime += dt * 6f
+                rakhsh.pos.y = terrainHeight(rakhsh.pos.x, rakhsh.pos.z)
+            }
+        }
+    }
+
+    private fun updateRamAndDesert(dt: Float) {
+        if (currentTrial != TrialId.KHAN_2_DESERT) return
+        heat = (heat + dt * 2.2f).coerceAtMost(100f)
+        thirst = (thirst - dt * 2.6f).coerceAtLeast(0f)
+        if (thirst <= 0f) {
+            playerHp = (playerHp - dt * 5.5f).coerceAtLeast(0f)
+        }
+
+        val spring = props.firstOrNull { it.kind == PropKind.OASIS_SPRING } ?: return
+        if (ramGuide.active) {
+            val dRamSpring = ramGuide.pos.distXZ(spring.pos)
+            val dRamPlayer = ramGuide.pos.distXZ(playerPos)
+            if (dRamSpring > 2.2f && dRamPlayer < 15f) {
+                val ang = Math3D.angleBetweenXZDeg(ramGuide.pos.x, ramGuide.pos.z, spring.pos.x, spring.pos.z)
+                ramGuide.yawDeg = Math3D.lerpAngleDeg(ramGuide.yawDeg, ang, dt * 4f)
+                ramGuide.pos.x += Math3D.forwardX(ramGuide.yawDeg) * 3.6f * dt
+                ramGuide.pos.z += Math3D.forwardZ(ramGuide.yawDeg) * 3.6f * dt
+                ramGuide.pos.y = terrainHeight(ramGuide.pos.x, ramGuide.pos.z)
+                ramGuide.animTime += dt * 6f
+            }
+        }
+        if (playerPos.distXZ(spring.pos) < 3.4f && !trialCompleted) {
+            thirst = 100f
+            heat = 0f
+            playerHp = playerMaxHp
+            onSfx?.invoke(SfxEvent.SPRING_HEAL)
+            spawnBurst(spring.pos.x, spring.pos.y + 1f, spring.pos.z, 0.15f, 0.90f, 0.85f, 20)
+            showToast("toast_spring_found")
+            trialCompleted = true
+        }
+    }
+
+    private fun updateEnemies(dt: Float) {
+        val currentCount = enemies.size
+        for (idx in 0 until currentCount) {
+            val e = enemies[idx]
+            if (e.state == AiState.DEFEATED) continue
+            e.animTime += dt * 4.5f
+            if (e.hitFlash > 0f) e.hitFlash = (e.hitFlash - dt * 5f).coerceAtLeast(0f)
+            if (e.attackCooldown > 0f) e.attackCooldown -= dt
+
+            // Dragon aerial phase logic
+            if (e.kind == EnemyKind.DRAGON) {
+                val wantAir = (e.hp / e.maxHp) in 0.35f..0.72f
+                e.isAirborne = wantAir
+                val targetY = terrainHeight(e.pos.x, e.pos.z) + if (wantAir) 4.2f else 0f
+                e.pos.y = Math3D.lerp(e.pos.y, targetY, dt * 2.5f)
+            } else {
+                e.pos.y = terrainHeight(e.pos.x, e.pos.z)
+            }
+
+            // Div-e Sepid multi-phase triggers
+            if (e.kind == EnemyKind.DIV_E_SEPID) {
+                val ratio = e.hp / e.maxHp
+                if (e.phase == 1 && ratio < 0.68f) {
+                    e.phase = 2
+                    showToast("toast_phase_2")
+                    onSfx?.invoke(SfxEvent.ENEMY_ROAR)
+                    spawnDivMinions(e.pos)
+                } else if (e.phase == 2 && ratio < 0.35f) {
+                    e.phase = 3
+                    e.speed = 6.0f
+                    e.attackDamage = 38f
+                    showToast("toast_phase_3")
+                    onSfx?.invoke(SfxEvent.ENEMY_ROAR)
+                    spawnBurst(e.pos.x, e.pos.y + 2f, e.pos.z, 0.95f, 0.2f, 0.2f, 24)
+                }
+            }
+
+            // Olad capture at <= 15% HP
+            if (e.kind == EnemyKind.OLAD_CHAMPION && e.hp <= e.maxHp * 0.15f) {
+                e.hp = 0f
+                e.state = AiState.DEFEATED
+                continue
+            }
+
+            if (e.state == AiState.STAGGER) {
+                e.stateTimer -= dt
+                if (e.stateTimer <= 0f) {
+                    e.state = AiState.CHASE
+                    e.stagger = 0f
+                }
+                continue
+            }
+
+            val targetPos = if (e.kind == EnemyKind.LION && !rakhsh.mounted && rakhsh.hp > 40f && rng.nextFloat() < 0.35f && e.state == AiState.PATROL)
+                rakhsh.pos else playerPos
+
+            val dist = e.pos.distXZ(targetPos)
+            val angToTarget = Math3D.angleBetweenXZDeg(e.pos.x, e.pos.z, targetPos.x, targetPos.z)
+            e.yawDeg = Math3D.lerpAngleDeg(e.yawDeg, angToTarget, dt * 5f)
+
+            when (e.state) {
+                AiState.PATROL, AiState.CHASE -> {
+                    if (e.isAirborne && e.attackCooldown <= 0f) {
+                        e.state = AiState.TELEGRAPH
+                        e.stateTimer = 0.75f
+                    } else if (dist <= e.attackRange && e.attackCooldown <= 0f) {
+                        e.state = AiState.TELEGRAPH
+                        e.stateTimer = 0.55f
+                    } else if (dist > e.attackRange * 0.85f) {
+                        val flank = if (e.kind == EnemyKind.DEMON_MINION) sin(e.animTime) * 0.45f else 0f
+                        val moveAng = e.yawDeg + flank * 35f
+                        var nx = e.pos.x + Math3D.forwardX(moveAng) * e.speed * dt
+                        var nz = e.pos.z + Math3D.forwardZ(moveAng) * e.speed * dt
+                        // Simple column obstacle avoidance
+                        for (p in props) {
+                            if (p.kind == PropKind.PERSEPOLIS_COLUMN || p.kind == PropKind.BOULDER) {
+                                val dx = nx - p.pos.x
+                                val dz = nz - p.pos.z
+                                val d2 = dx * dx + dz * dz
+                                if (d2 < 2.2f && d2 > 0.01f) {
+                                    val push = (1.5f - sqrt(d2)) / sqrt(d2)
+                                    nx += dx * push * 0.6f
+                                    nz += dz * push * 0.6f
+                                }
+                            }
+                        }
+                        e.pos.x = nx
+                        e.pos.z = nz
+                    }
+                }
+                AiState.FLANK -> {
+                    e.stateTimer -= dt
+                    e.pos.x += Math3D.forwardX(e.yawDeg + 75f) * e.speed * 0.7f * dt
+                    e.pos.z += Math3D.forwardZ(e.yawDeg + 75f) * e.speed * 0.7f * dt
+                    if (e.stateTimer <= 0f) e.state = AiState.CHASE
+                }
+                AiState.TELEGRAPH -> {
+                    e.stateTimer -= dt
+                    if (e.stateTimer <= 0f) {
+                        e.state = AiState.ATTACK
+                        e.stateTimer = 0.25f
+                        performEnemyAttack(e)
+                    }
+                }
+                AiState.ATTACK -> {
+                    e.stateTimer -= dt
+                    if (e.stateTimer <= 0f) {
+                        e.attackCooldown = if (e.isBoss && e.phase >= 2) 1.35f else 1.85f
+                        e.state = if (rng.nextFloat() < 0.35f) AiState.FLANK else AiState.CHASE
+                        e.stateTimer = 0.9f
+                    }
+                }
+                AiState.STAGGER, AiState.DEFEATED -> {}
+            }
+        }
+    }
+
+    private fun spawnDivMinions(bossPos: Vec3) {
+        for (i in 0 until 2) {
+            val sx = bossPos.x + if (i == 0) -5f else 5f
+            val sz = bossPos.z - 3f
+            enemies.add(
+                EnemyEntity(
+                    id = nextEntityId++, kind = EnemyKind.DEMON_MINION, nameKey = "boss_div_sepid",
+                    isBoss = false, pos = Vec3(sx, terrainHeight(sx, sz), sz),
+                    hp = 95f, maxHp = 95f, scale = 0.92f, speed = 4.5f, attackRange = 2.2f, attackDamage = 13f
+                )
+            )
+        }
+    }
+
+    private fun performEnemyAttack(e: EnemyEntity) {
+        if ((e.kind == EnemyKind.DRAGON && e.isAirborne) || e.kind == EnemyKind.JADU_SORCERESS) {
+            // Fireball / Arcane orb projectile
+            val p = projectiles.firstOrNull { !it.active } ?: return
+            p.active = true
+            p.fromPlayer = false
+            p.isFireball = true
+            p.pos.set(e.pos.x, e.pos.y + 1.8f, e.pos.z)
+            val dx = playerPos.x - e.pos.x
+            val dy = (playerPos.y + 1.1f) - p.pos.y
+            val dz = playerPos.z - e.pos.z
+            val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.1f)
+            val spd = 16f
+            p.vel.set(dx / len * spd, dy / len * spd, dz / len * spd)
+            p.damage = e.attackDamage
+            p.life = 3.0f
+            onSfx?.invoke(SfxEvent.FIRE_BREATH)
+            return
+        }
+
+        val d = e.pos.distXZ(playerPos)
+        if (d <= e.attackRange + 0.9f) {
+            applyDamageToPlayer(e.attackDamage)
+        }
+    }
+
+    private fun applyDamageToPlayer(rawDamage: Float) {
+        if (dodgeTimer > 0.1f) return // i-frames during dodge roll
+        val blockedMult = if (isBlocking) 0.25f else 1.0f
+        val finalDmg = rawDamage * (1f - damageReduction).coerceAtLeast(0.35f) * blockedMult
+        if (rakhsh.mounted && rakhsh.hp > 0f && rng.nextFloat() < 0.3f) {
+            rakhsh.hp = (rakhsh.hp - finalDmg * 0.6f).coerceAtLeast(0f)
+            if (rakhsh.hp <= 0f) rakhsh.mounted = false
+        } else {
+            playerHp = (playerHp - finalDmg).coerceAtLeast(0f)
+        }
+        playerHitFlash = 1f
+        cameraShake = (cameraShake + 0.45f).coerceAtMost(1f)
+        onSfx?.invoke(SfxEvent.HIT_IMPACT)
+    }
+
+    fun triggerLightAttack() {
+        if (trialCompleted || trialFailed || attackTimer > 0.08f) return
+        if (equippedWeapon == com.example.game.model.WeaponType.BOW) {
+            fireBow()
+            return
+        }
+        if (stamina < 10f) return
+        stamina -= 10f
+        comboStep = (comboStep % 3) + 1
+        attackIsHeavy = false
+        attackTimer = 0.34f
+        attackWindowOpen = true
+        onSfx?.invoke(if (equippedWeapon == com.example.game.model.WeaponType.GORZ) SfxEvent.GORZ_SWING else SfxEvent.SWORD_SLASH)
+    }
+
+    fun triggerHeavyAttack() {
+        if (trialCompleted || trialFailed || attackTimer > 0.08f) return
+        if (equippedWeapon == com.example.game.model.WeaponType.BOW) {
+            fireBow(powerShot = true)
+            return
+        }
+        if (stamina < 24f) return
+        stamina -= 24f
+        comboStep = 0
+        attackIsHeavy = true
+        attackTimer = 0.50f
+        attackWindowOpen = true
+        onSfx?.invoke(SfxEvent.HEAVY_SLAM)
+    }
+
+    fun triggerDodge() {
+        if (trialCompleted || trialFailed || dodgeTimer > 0f || stamina < 18f) return
+        stamina -= 18f
+        dodgeTimer = 0.42f
+        onSfx?.invoke(SfxEvent.DODGE_WOOSH)
+        spawnBurst(playerPos.x, playerPos.y + 0.3f, playerPos.z, 0.75f, 0.68f, 0.52f, 8)
+    }
+
+    fun triggerJump() {
+        if (trialCompleted || trialFailed) return
+        val ground = terrainHeight(playerPos.x, playerPos.z) + if (rakhsh.mounted) 1.05f else 0f
+        if (abs(playerPos.y - ground) < 0.15f && stamina >= 12f) {
+            stamina -= 12f
+            playerVelY = if (rakhsh.mounted) 9.5f else 8.2f
+        }
+    }
+
+    fun toggleMountRakhsh() {
+        if (!currentTrial.allowsRakhsh || rakhsh.hp <= 0f) return
+        if (rakhsh.mounted) {
+            rakhsh.mounted = false
+            playerPos.y = terrainHeight(playerPos.x, playerPos.z)
+        } else if (playerPos.distXZ(rakhsh.pos) <= 5.5f) {
+            rakhsh.mounted = true
+            playerPos.set(rakhsh.pos.x, rakhsh.pos.y + 1.05f, rakhsh.pos.z)
+        }
+    }
+
+    fun switchWeapon() {
+        equippedWeapon = when (equippedWeapon) {
+            com.example.game.model.WeaponType.GORZ -> com.example.game.model.WeaponType.SHAMSHIR
+            com.example.game.model.WeaponType.SHAMSHIR -> com.example.game.model.WeaponType.BOW
+            com.example.game.model.WeaponType.BOW -> com.example.game.model.WeaponType.GORZ
+        }
+        if (equippedWeapon != com.example.game.model.WeaponType.BOW) isAimingBow = false
+    }
+
+    fun cycleArrowType() {
+        selectedArrow = when (selectedArrow) {
+            ArrowType.IRON -> ArrowType.FIRE
+            ArrowType.FIRE -> ArrowType.PIERCING
+            ArrowType.PIERCING -> ArrowType.IRON
+        }
+    }
+
+    fun toggleCameraMode() {
+        cameraMode = if (cameraMode == CameraMode.THIRD_PERSON) CameraMode.FIRST_PERSON else CameraMode.THIRD_PERSON
+    }
+
+    fun fireBow(powerShot: Boolean = false) {
+        if (arrowsRemaining <= 0 || stamina < 8f) return
+        val p = projectiles.firstOrNull { !it.active } ?: return
+        stamina -= 8f
+        arrowsRemaining--
+        p.active = true
+        p.fromPlayer = true
+        p.isFireball = false
+        p.arrowType = selectedArrow
+        val yawRad = cameraYawDeg * Math3D.DEG_TO_RAD
+        val pitchRad = -cameraPitchDeg * Math3D.DEG_TO_RAD
+        val dx = sin(yawRad) * cos(pitchRad)
+        val dy = sin(pitchRad) + 0.08f
+        val dz = cos(yawRad) * cos(pitchRad)
+        p.pos.set(playerPos.x, playerPos.y + if (rakhsh.mounted) 2.2f else 1.45f, playerPos.z)
+        val spd = if (powerShot) 38f else 30f
+        p.vel.set(dx * spd, dy * spd, dz * spd)
+        val baseDmg = when (selectedArrow) {
+            ArrowType.IRON -> 28f
+            ArrowType.FIRE -> 36f
+            ArrowType.PIERCING -> 42f
+        }
+        p.damage = baseDmg * (if (powerShot) 1.45f else 1f) * archeryMult
+        p.life = 2.6f
+        onSfx?.invoke(SfxEvent.BOW_SHOT)
+    }
+
+    private fun resolveMeleeHit() {
+        val reach = if (equippedWeapon == com.example.game.model.WeaponType.GORZ) 3.6f else 3.2f
+        val baseDmg = if (equippedWeapon == com.example.game.model.WeaponType.GORZ) 34f else 26f
+        val comboMult = if (attackIsHeavy) 1.65f else (1f + (comboStep - 1) * 0.2f)
+        val dmg = baseDmg * comboMult * meleeMult
+        val staggerDmg = if (equippedWeapon == com.example.game.model.WeaponType.GORZ) 38f else 22f
+
+        // Check Illusion Crystals in Trial 4
+        if (currentTrial == TrialId.KHAN_4_SORCERESS) {
+            for (prop in props) {
+                if (prop.active && prop.kind == PropKind.ILLUSION_CRYSTAL && playerPos.distXZ(prop.pos) <= reach) {
+                    prop.active = false
+                    onSfx?.invoke(SfxEvent.CRYSTAL_SHATTER)
+                    spawnBurst(prop.pos.x, prop.pos.y + 1f, prop.pos.z, 0.2f, 0.9f, 0.85f, 18)
+                    showToast("toast_crystal_broken")
+                    checkJaduReveal()
+                }
+            }
+        }
+
+        var hitAny = false
+        for (e in enemies) {
+            if (e.state == AiState.DEFEATED || e.isAirborne) continue
+            if (playerPos.distXZ(e.pos) <= reach + e.scale * 0.5f) {
+                val effectiveDmg = if (e.kind == EnemyKind.JADU_SORCERESS && !e.revealed) dmg * 0.15f else dmg
+                damageEnemy(e, effectiveDmg, staggerDmg * (if (attackIsHeavy) 1.5f else 1f), isFire = false)
+                hitAny = true
+            }
+        }
+        if (hitAny) {
+            hitStopTimer = if (attackIsHeavy) 0.065f else 0.035f
+            cameraShake = (cameraShake + if (attackIsHeavy) 0.5f else 0.24f).coerceAtMost(1f)
+            onSfx?.invoke(SfxEvent.HIT_IMPACT)
+        }
+    }
+
+    private fun checkJaduReveal() {
+        val remainingCrystals = props.count { it.active && it.kind == PropKind.ILLUSION_CRYSTAL }
+        if (remainingCrystals == 0) {
+            enemies.firstOrNull { it.kind == EnemyKind.JADU_SORCERESS }?.let { jadu ->
+                jadu.revealed = true
+                showToast("toast_jadu_revealed")
+                spawnBurst(jadu.pos.x, jadu.pos.y + 1.5f, jadu.pos.z, 0.8f, 0.2f, 0.9f, 24)
+            }
+        }
+    }
+
+    private fun damageEnemy(e: EnemyEntity, dmg: Float, staggerGain: Float, isFire: Boolean) {
+        e.hp = (e.hp - dmg).coerceAtLeast(0f)
+        e.hitFlash = 1f
+        e.stagger += staggerGain
+        if (e.stagger >= e.maxStagger && e.state != AiState.DEFEATED) {
+            e.state = AiState.STAGGER
+            e.stateTimer = 1.6f
+        }
+        if (isFire) {
+            spawnBurst(e.pos.x, e.pos.y + 1.4f, e.pos.z, 1.0f, 0.45f, 0.1f, 12)
+        } else {
+            spawnBurst(e.pos.x, e.pos.y + 1.3f, e.pos.z, 0.88f, 0.18f, 0.18f, 10)
+        }
+        if (e.hp <= 0f) {
+            e.state = AiState.DEFEATED
+        }
+    }
+
+    private fun updateProjectiles(dt: Float) {
+        for (p in projectiles) {
+            if (!p.active) continue
+            p.life -= dt
+            if (p.life <= 0f) { p.active = false; continue }
+            p.pos.x += p.vel.x * dt
+            p.pos.y += p.vel.y * dt
+            p.pos.z += p.vel.z * dt
+            if (!p.isFireball) p.vel.y -= 4.5f * dt
+
+            if (p.pos.y <= terrainHeight(p.pos.x, p.pos.z)) {
+                p.active = false
+                continue
+            }
+
+            if (p.fromPlayer) {
+                // Crystal hit check
+                if (currentTrial == TrialId.KHAN_4_SORCERESS) {
+                    for (prop in props) {
+                        if (prop.active && prop.kind == PropKind.ILLUSION_CRYSTAL && p.pos.distXZ(prop.pos) < 1.3f) {
+                            prop.active = false
+                            p.active = false
+                            onSfx?.invoke(SfxEvent.CRYSTAL_SHATTER)
+                            spawnBurst(prop.pos.x, prop.pos.y + 1f, prop.pos.z, 0.2f, 0.9f, 0.85f, 16)
+                            showToast("toast_crystal_broken")
+                            checkJaduReveal()
+                            break
+                        }
+                    }
+                }
+                if (!p.active) continue
+
+                for (e in enemies) {
+                    if (e.state == AiState.DEFEATED) continue
+                    val targetCenterY = e.pos.y + 1.2f * e.scale
+                    val dx = p.pos.x - e.pos.x
+                    val dy = p.pos.y - targetCenterY
+                    val dz = p.pos.z - e.pos.z
+                    val hitRadius = 1.15f * e.scale
+                    if (dx * dx + dy * dy + dz * dz <= hitRadius * hitRadius) {
+                        val mult = if (e.kind == EnemyKind.JADU_SORCERESS && !e.revealed) 0.2f else 1f
+                        damageEnemy(e, p.damage * mult, 18f, isFire = p.arrowType == ArrowType.FIRE)
+                        onSfx?.invoke(SfxEvent.HIT_IMPACT)
+                        p.active = false
+                        break
+                    }
+                }
+            } else {
+                if (p.pos.distXZ(playerPos) < 1.1f && abs(p.pos.y - (playerPos.y + 1.1f)) < 1.3f) {
+                    applyDamageToPlayer(p.damage)
+                    p.active = false
+                }
+            }
+        }
+    }
+
+    private fun updateParticles(dt: Float) {
+        for (pt in particles) {
+            if (!pt.active) continue
+            pt.life -= dt
+            if (pt.life <= 0f) { pt.active = false; continue }
+            pt.pos.x += pt.vel.x * dt
+            pt.pos.y += pt.vel.y * dt
+            pt.pos.z += pt.vel.z * dt
+        }
+    }
+
+    private fun checkAmbientParticles(dt: Float) {
+        if (rng.nextFloat() < dt * 12f) {
+            when (currentTrial) {
+                TrialId.KHAN_2_DESERT -> spawnParticle(
+                    playerPos.x + (rng.nextFloat() - 0.5f) * 16f,
+                    playerPos.y + 0.6f + rng.nextFloat() * 2f,
+                    playerPos.z + (rng.nextFloat() - 0.5f) * 16f,
+                    2.5f, 0.2f, 0.8f, 0.92f, 0.76f, 0.45f, 0.14f, 0.8f
+                )
+                TrialId.KHAN_3_DRAGON, TrialId.KHAN_7_DIV_SEPID -> spawnParticle(
+                    playerPos.x + (rng.nextFloat() - 0.5f) * 16f,
+                    playerPos.y + 0.3f,
+                    playerPos.z + (rng.nextFloat() - 0.5f) * 16f,
+                    0.2f, 1.4f, 0.2f, 1.0f, 0.45f, 0.12f, 0.10f, 1.1f
+                )
+                TrialId.KHAN_4_SORCERESS -> spawnParticle(
+                    (rng.nextFloat() - 0.5f) * 18f,
+                    1.2f,
+                    4f + (rng.nextFloat() - 0.5f) * 14f,
+                    0f, 0.8f, 0f, 0.2f, 0.92f, 0.82f, 0.12f, 1.2f
+                )
+                else -> {}
+            }
+        }
+    }
+
+    private fun spawnBurst(x: Float, y: Float, z: Float, r: Float, g: Float, b: Float, count: Int) {
+        for (i in 0 until count) {
+            spawnParticle(
+                x, y, z,
+                (rng.nextFloat() - 0.5f) * 6f,
+                1.5f + rng.nextFloat() * 4f,
+                (rng.nextFloat() - 0.5f) * 6f,
+                r, g, b, 0.15f, 0.55f
+            )
+        }
+    }
+
+    private fun spawnParticle(
+        x: Float, y: Float, z: Float,
+        vx: Float, vy: Float, vz: Float,
+        r: Float, g: Float, b: Float,
+        size: Float, life: Float
+    ) {
+        val pt = particles.firstOrNull { !it.active } ?: return
+        pt.active = true
+        pt.pos.set(x, y, z)
+        pt.vel.set(vx, vy, vz)
+        pt.r = r; pt.g = g; pt.b = b
+        pt.size = size
+        pt.life = life
+        pt.maxLife = life
+    }
+
+    private fun checkTrialWinLoss() {
+        if (playerHp <= 0f) {
+            trialFailed = true
+            return
+        }
+        if (currentTrial != TrialId.KHAN_2_DESERT) {
+            if (enemies.isNotEmpty() && enemies.all { it.state == AiState.DEFEATED }) {
+                trialCompleted = true
+            }
+        }
+    }
+
+    private fun showToast(key: String) {
+        toastKey = key
+        toastTimer = 2.8f
+    }
+
+    fun buildHudSnapshot(fps: Int): HudSnapshot {
+        val boss = enemies.firstOrNull { it.isBoss && it.state != AiState.DEFEATED }
+        val objectiveTarget = when (currentTrial) {
+            TrialId.KHAN_2_DESERT -> props.firstOrNull { it.kind == PropKind.OASIS_SPRING }?.pos ?: ramGuide.pos
+            TrialId.KHAN_4_SORCERESS -> {
+                val crystal = props.firstOrNull { it.active && it.kind == PropKind.ILLUSION_CRYSTAL }
+                crystal?.pos ?: boss?.pos ?: playerPos
+            }
+            else -> enemies.firstOrNull { it.state != AiState.DEFEATED }?.pos ?: playerPos
+        }
+
+        val bearingToTarget = Math3D.angleBetweenXZDeg(playerPos.x, playerPos.z, objectiveTarget.x, objectiveTarget.z)
+        val relBearing = Math3D.normalizeAngleDeg(bearingToTarget - cameraYawDeg)
+        val distMeters = playerPos.distXZ(objectiveTarget).toInt()
+
+        val progressStr = when (currentTrial) {
+            TrialId.KHAN_4_SORCERESS -> {
+                val broken = props.count { !it.active && it.kind == PropKind.ILLUSION_CRYSTAL }
+                val total = props.count { it.kind == PropKind.ILLUSION_CRYSTAL }
+                "$broken/$total"
+            }
+            TrialId.KHAN_6_ARZHANG -> {
+                val alive = enemies.count { it.state != AiState.DEFEATED }
+                "${enemies.size - alive}/${enemies.size}"
+            }
+            else -> ""
+        }
+
+        val objKey = when (currentTrial) {
+            TrialId.KHAN_1_LION -> "obj_1"
+            TrialId.KHAN_2_DESERT -> "obj_2"
+            TrialId.KHAN_3_DRAGON -> "obj_3"
+            TrialId.KHAN_4_SORCERESS -> "obj_4"
+            TrialId.KHAN_5_OLAD -> "obj_5"
+            TrialId.KHAN_6_ARZHANG -> "obj_6"
+            TrialId.KHAN_7_DIV_SEPID -> "obj_7"
+        }
+
+        return HudSnapshot(
+            trial = currentTrial,
+            playerHp = playerHp,
+            playerMaxHp = playerMaxHp,
+            stamina = stamina,
+            maxStamina = maxStamina,
+            rakhshHp = rakhsh.hp,
+            rakhshMaxHp = rakhsh.maxHp,
+            isMounted = rakhsh.mounted,
+            canMountRakhsh = currentTrial.allowsRakhsh && rakhsh.hp > 0f && (rakhsh.mounted || playerPos.distXZ(rakhsh.pos) <= 5.5f),
+            thirst = thirst,
+            heat = heat,
+            equippedWeapon = equippedWeapon,
+            selectedArrow = selectedArrow,
+            arrowsRemaining = arrowsRemaining,
+            isAimingBow = isAimingBow,
+            isBlocking = isBlocking,
+            cameraMode = cameraMode,
+            bossNameKey = boss?.nameKey,
+            bossHp = boss?.hp ?: 0f,
+            bossMaxHp = boss?.maxHp ?: 0f,
+            bossStagger = boss?.stagger ?: 0f,
+            bossPhase = boss?.phase ?: 1,
+            objectiveKey = objKey,
+            objectiveProgress = progressStr,
+            compassBearingDeg = relBearing,
+            objectiveDistanceMeters = distMeters,
+            comboCount = comboStep,
+            combatIntensity = if (boss != null || enemies.any { it.state != AiState.DEFEATED }) 1f else 0f,
+            fps = fps,
+            toastMessageKey = toastKey
+        )
+    }
+
+    private fun buildEnvironment(trial: TrialId): TrialEnvironment = when (trial) {
+        TrialId.KHAN_1_LION -> TrialEnvironment(
+            trial = trial,
+            skyTop = Triple(0.04f, 0.09f, 0.22f),
+            skyBottom = Triple(0.10f, 0.19f, 0.35f),
+            fogColor = Triple(0.08f, 0.14f, 0.25f),
+            fogDensity = 0.022f,
+            lightDir = Vec3(0.4f, 0.85f, 0.3f),
+            lightColor = Triple(0.68f, 0.78f, 0.98f),
+            ambientColor = Triple(0.24f, 0.28f, 0.42f)
+        )
+        TrialId.KHAN_2_DESERT -> TrialEnvironment(
+            trial = trial,
+            skyTop = Triple(0.18f, 0.46f, 0.82f),
+            skyBottom = Triple(0.95f, 0.78f, 0.48f),
+            fogColor = Triple(0.86f, 0.72f, 0.48f),
+            fogDensity = 0.020f,
+            lightDir = Vec3(0.6f, 0.92f, 0.25f),
+            lightColor = Triple(1.0f, 0.92f, 0.74f),
+            ambientColor = Triple(0.45f, 0.38f, 0.28f)
+        )
+        TrialId.KHAN_3_DRAGON -> TrialEnvironment(
+            trial = trial,
+            skyTop = Triple(0.14f, 0.06f, 0.08f),
+            skyBottom = Triple(0.48f, 0.20f, 0.12f),
+            fogColor = Triple(0.32f, 0.16f, 0.12f),
+            fogDensity = 0.024f,
+            lightDir = Vec3(-0.4f, 0.75f, 0.5f),
+            lightColor = Triple(1.0f, 0.64f, 0.42f),
+            ambientColor = Triple(0.36f, 0.22f, 0.18f)
+        )
+        TrialId.KHAN_4_SORCERESS -> TrialEnvironment(
+            trial = trial,
+            skyTop = Triple(0.10f, 0.18f, 0.42f),
+            skyBottom = Triple(0.16f, 0.56f, 0.54f),
+            fogColor = Triple(0.16f, 0.36f, 0.42f),
+            fogDensity = 0.020f,
+            lightDir = Vec3(0.3f, 0.88f, -0.3f),
+            lightColor = Triple(0.82f, 0.96f, 0.92f),
+            ambientColor = Triple(0.28f, 0.36f, 0.40f)
+        )
+        TrialId.KHAN_5_OLAD -> TrialEnvironment(
+            trial = trial,
+            skyTop = Triple(0.14f, 0.34f, 0.62f),
+            skyBottom = Triple(0.58f, 0.72f, 0.80f),
+            fogColor = Triple(0.44f, 0.54f, 0.62f),
+            fogDensity = 0.017f,
+            lightDir = Vec3(0.5f, 0.85f, 0.4f),
+            lightColor = Triple(0.98f, 0.94f, 0.86f),
+            ambientColor = Triple(0.36f, 0.38f, 0.42f)
+        )
+        TrialId.KHAN_6_ARZHANG -> TrialEnvironment(
+            trial = trial,
+            skyTop = Triple(0.06f, 0.12f, 0.14f),
+            skyBottom = Triple(0.20f, 0.26f, 0.22f),
+            fogColor = Triple(0.14f, 0.19f, 0.18f),
+            fogDensity = 0.028f,
+            lightDir = Vec3(-0.3f, 0.70f, 0.6f),
+            lightColor = Triple(0.75f, 0.84f, 0.74f),
+            ambientColor = Triple(0.24f, 0.28f, 0.26f)
+        )
+        TrialId.KHAN_7_DIV_SEPID -> TrialEnvironment(
+            trial = trial,
+            skyTop = Triple(0.03f, 0.04f, 0.07f),
+            skyBottom = Triple(0.09f, 0.10f, 0.16f),
+            fogColor = Triple(0.06f, 0.07f, 0.12f),
+            fogDensity = 0.030f,
+            lightDir = Vec3(0.2f, 0.85f, 0.4f),
+            lightColor = Triple(0.76f, 0.86f, 1.0f),
+            ambientColor = Triple(0.22f, 0.24f, 0.34f)
+        )
+    }
+}

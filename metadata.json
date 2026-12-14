@@ -1,0 +1,6 @@
+{
+  "name": "Haft Khan: Rostam",
+  "description": "3D action-adventure RPG based on Ferdowsi's Shahnameh where Rostam and Rakhsh conquer the Seven Trials to rescue King Kay Kavus.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

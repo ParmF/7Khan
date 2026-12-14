@@ -1,0 +1,181 @@
+package com.example
+
+import com.example.game.engine.AiState
+import com.example.game.engine.EnemyKind
+import com.example.game.engine.GameSimulation
+import com.example.game.engine.PropKind
+import com.example.game.model.AppLanguage
+import com.example.game.model.ArmorTier
+import com.example.game.model.ArrowType
+import com.example.game.model.CameraMode
+import com.example.game.model.GameSettings
+import com.example.game.model.GraphicsPreset
+import com.example.game.model.GraphicsProfiler
+import com.example.game.model.HudButtonOffset
+import com.example.game.model.HudLayoutConfig
+import com.example.game.model.Localization
+import com.example.game.model.PlayerProgress
+import com.example.game.model.SaveData
+import com.example.game.model.SaveSerializer
+import com.example.game.model.TrialId
+import com.example.game.model.WeaponType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HaftKhanGameTests {
+
+    @Test
+    fun combatComboAndStaminaWork() {
+        val sim = GameSimulation()
+        sim.startTrial(TrialId.KHAN_1_LION, PlayerProgress())
+        val initialStamina = sim.stamina
+
+        sim.triggerLightAttack()
+        assertEquals(1, sim.comboStep)
+        assertTrue(sim.stamina < initialStamina)
+
+        repeat(20) { sim.step(0.03f) }
+        sim.triggerLightAttack()
+        assertEquals(2, sim.comboStep)
+
+        sim.switchWeapon()
+        assertEquals(WeaponType.SHAMSHIR, sim.equippedWeapon)
+        sim.switchWeapon()
+        assertEquals(WeaponType.BOW, sim.equippedWeapon)
+
+        sim.cycleArrowType()
+        assertEquals(ArrowType.FIRE, sim.selectedArrow)
+        val arrowsBefore = sim.arrowsRemaining
+        sim.fireBow()
+        assertEquals(arrowsBefore - 1, sim.arrowsRemaining)
+    }
+
+    @Test
+    fun rakhshMountAndCameraToggleWork() {
+        val sim = GameSimulation()
+        sim.startTrial(TrialId.KHAN_1_LION, PlayerProgress())
+        assertFalse(sim.rakhsh.mounted)
+        sim.toggleMountRakhsh()
+        assertTrue(sim.rakhsh.mounted)
+
+        assertEquals(CameraMode.THIRD_PERSON, sim.cameraMode)
+        sim.toggleCameraMode()
+        assertEquals(CameraMode.FIRST_PERSON, sim.cameraMode)
+    }
+
+    @Test
+    fun khan2DesertSpringCompletesTrial() {
+        val sim = GameSimulation()
+        sim.startTrial(TrialId.KHAN_2_DESERT, PlayerProgress())
+        assertTrue(sim.ramGuide.active)
+        val spring = sim.props.first { it.kind == PropKind.OASIS_SPRING }
+
+        sim.playerPos.set(spring.pos.x, spring.pos.y, spring.pos.z)
+        sim.step(0.02f)
+        assertTrue(sim.trialCompleted)
+        assertEquals(100f, sim.thirst, 0.01f)
+    }
+
+    @Test
+    fun khan4IllusionCrystalsRevealJadu() {
+        val sim = GameSimulation()
+        sim.startTrial(TrialId.KHAN_4_SORCERESS, PlayerProgress())
+        val jadu = sim.enemies.first { it.kind == EnemyKind.JADU_SORCERESS }
+        assertFalse(jadu.revealed)
+
+        val crystals = sim.props.filter { it.kind == PropKind.ILLUSION_CRYSTAL }
+        assertEquals(3, crystals.size)
+
+        for (c in crystals) {
+            sim.playerPos.set(c.pos.x, c.pos.y, c.pos.z)
+            sim.triggerLightAttack()
+            repeat(15) { sim.step(0.02f) }
+        }
+        assertTrue(jadu.revealed)
+    }
+
+    @Test
+    fun khan5OladCapturesAtLowHealth() {
+        val sim = GameSimulation()
+        sim.startTrial(TrialId.KHAN_5_OLAD, PlayerProgress())
+        val olad = sim.enemies.first { it.kind == EnemyKind.OLAD_CHAMPION }
+        olad.hp = olad.maxHp * 0.14f
+        sim.step(0.02f)
+        assertEquals(AiState.DEFEATED, olad.state)
+        assertTrue(sim.trialCompleted)
+    }
+
+    @Test
+    fun khan7DivSepidPhasesSummonMinions() {
+        val sim = GameSimulation()
+        sim.startTrial(TrialId.KHAN_7_DIV_SEPID, PlayerProgress())
+        val div = sim.enemies.first { it.kind == EnemyKind.DIV_E_SEPID }
+        assertEquals(1, div.phase)
+
+        div.hp = div.maxHp * 0.60f
+        sim.step(0.02f)
+        assertEquals(2, div.phase)
+        assertTrue(sim.enemies.any { it.kind == EnemyKind.DEMON_MINION })
+
+        div.hp = div.maxHp * 0.30f
+        sim.step(0.02f)
+        assertEquals(3, div.phase)
+    }
+
+    @Test
+    fun saveSerializerRoundTripPreservesProgressAndLayout() {
+        val input = SaveData(
+            progress = PlayerProgress(
+                highestUnlockedTrial = 5,
+                completedTrials = setOf(1, 2, 3, 4),
+                xp = 830,
+                skillPoints = 2,
+                strengthLevel = 3,
+                archeryLevel = 2,
+                enduranceLevel = 1,
+                babrArmorUnlocked = true,
+                whiteDivHelmUnlocked = false,
+                equippedArmor = ArmorTier.BABR_E_BAYAN
+            ),
+            settings = GameSettings(
+                graphicsPreset = GraphicsPreset.HIGH,
+                motionBlurEnabled = false,
+                musicVolume = 0.55f,
+                sfxVolume = 0.90f,
+                voiceNarrationEnabled = false,
+                subtitlesEnabled = true,
+                cameraSensitivity = 1.4f,
+                language = AppLanguage.FA,
+                hudLayout = HudLayoutConfig(
+                    attackOffset = HudButtonOffset(18f, -24f),
+                    buttonScale = 1.15f
+                )
+            )
+        )
+        val json = SaveSerializer.toJson(input)
+        val output = SaveSerializer.fromJson(json)
+        assertEquals(input.progress, output.progress)
+        assertEquals(input.settings.language, output.settings.language)
+        assertEquals(input.settings.graphicsPreset, output.settings.graphicsPreset)
+        assertEquals(18f, output.settings.hudLayout.attackOffset.dx, 0.01f)
+        assertEquals(1.15f, output.settings.hudLayout.buttonScale, 0.01f)
+    }
+
+    @Test
+    fun graphicsProfilerAutoDetectsTiersAndLocalizationCoversAllTrials() {
+        assertEquals(GraphicsPreset.LOW, GraphicsProfiler.classifyHardware(2.5f, 4))
+        assertEquals(GraphicsPreset.MEDIUM, GraphicsProfiler.classifyHardware(4.0f, 4))
+        assertEquals(GraphicsPreset.HIGH, GraphicsProfiler.classifyHardware(6.0f, 8))
+        assertEquals(GraphicsPreset.ULTRA, GraphicsProfiler.classifyHardware(8.0f, 8))
+
+        for (trial in TrialId.entries) {
+            assertNotNull(Localization.trialText(trial, AppLanguage.EN).title)
+            assertNotNull(Localization.trialText(trial, AppLanguage.FA).title)
+        }
+        assertTrue(AppLanguage.FA.isRtl)
+        assertFalse(AppLanguage.EN.isRtl)
+    }
+}

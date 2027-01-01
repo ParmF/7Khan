@@ -187,6 +187,15 @@ class HaftKhanRenderer(
     private lateinit var crystalMesh: GpuMesh
     private lateinit var springMesh: GpuMesh
     private lateinit var campfireMesh: GpuMesh
+    private lateinit var obeliskMesh: GpuMesh
+    private lateinit var ruinedWallMesh: GpuMesh
+    private lateinit var warTentMesh: GpuMesh
+    private lateinit var treasureChestMesh: GpuMesh
+    private lateinit var brazierStandMesh: GpuMesh
+    private lateinit var lionStatueMesh: GpuMesh
+    private lateinit var deadTreeMesh: GpuMesh
+    private lateinit var shieldRackMesh: GpuMesh
+    private lateinit var elixirMesh: GpuMesh
     private lateinit var arrowMesh: GpuMesh
     private lateinit var sphereMesh: GpuMesh
 
@@ -324,6 +333,15 @@ class HaftKhanRenderer(
         crystalMesh = GpuMesh(MeshBuilder.buildCrystal())
         springMesh = GpuMesh(MeshBuilder.buildUnitSphere(0.12f, 0.82f, 0.84f))
         campfireMesh = GpuMesh(MeshBuilder.buildUnitSphere(0.98f, 0.52f, 0.14f))
+        obeliskMesh = GpuMesh(MeshBuilder.buildObelisk())
+        ruinedWallMesh = GpuMesh(MeshBuilder.buildRuinedWall())
+        warTentMesh = GpuMesh(MeshBuilder.buildWarTent())
+        treasureChestMesh = GpuMesh(MeshBuilder.buildTreasureChest())
+        brazierStandMesh = GpuMesh(MeshBuilder.buildBrazierStand())
+        lionStatueMesh = GpuMesh(MeshBuilder.buildLionStatue())
+        deadTreeMesh = GpuMesh(MeshBuilder.buildDeadTree())
+        shieldRackMesh = GpuMesh(MeshBuilder.buildShieldRack())
+        elixirMesh = GpuMesh(MeshBuilder.buildHealthElixir())
         arrowMesh = GpuMesh(MeshBuilder.buildArrowProjectile(0.92f, 0.76f, 0.28f))
         sphereMesh = GpuMesh(MeshBuilder.buildUnitSphere(1f, 1f, 1f))
     }
@@ -333,7 +351,7 @@ class HaftKhanRenderer(
             terrainMesh?.release()
             val trial = sim.currentTrial
             terrainMesh = GpuMesh(
-                MeshBuilder.buildTerrain(sim.environment.arenaRadius + 10f, 52, { x, z ->
+                MeshBuilder.buildTerrain(sim.environment.arenaRadius + 10f, 64, { x, z ->
                     sim.terrainHeight(x, z)
                 }, { x, z, h ->
                     val n = 0.08f * sin(x * 0.3f) * cos(z * 0.3f)
@@ -435,7 +453,8 @@ class HaftKhanRenderer(
 
         val uLightMvp = GLES30.glGetUniformLocation(shadowProg, "uLightMVP")
         for (prop in sim.props) {
-            if (!prop.active || prop.kind == PropKind.REED_CLUSTER || prop.kind == PropKind.OASIS_SPRING) continue
+            if (!prop.active || prop.kind == PropKind.REED_CLUSTER || prop.kind == PropKind.OASIS_SPRING || prop.kind == PropKind.AMPHORA) continue
+            if (prop.pos.distXZ(sim.playerPos) > 36f) continue
             val mesh = meshForProp(prop, 0) ?: continue
             drawShadowMesh(mesh, uLightMvp, prop.pos.x, prop.pos.y, prop.pos.z, prop.yawDeg, prop.scale, prop.scale, prop.scale)
         }
@@ -467,7 +486,7 @@ class HaftKhanRenderer(
             sim.rakhsh.mounted -> 64f
             else -> 58f
         }
-        Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.15f, 180f)
+        Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.15f, 260f)
 
         val shakeX = if (sim.cameraShake > 0f) sin(sim.playerAnimTime * 45f) * sim.cameraShake * 0.22f else 0f
         val shakeY = if (sim.cameraShake > 0f) cos(sim.playerAnimTime * 53f) * sim.cameraShake * 0.16f else 0f
@@ -535,10 +554,13 @@ class HaftKhanRenderer(
             if (prop.kind == PropKind.FIRE_ALTAR) {
                 val fl = 0.85f + 0.25f * sin(worldTime * 18f + prop.pos.x)
                 drawPbrMesh(campfireMesh, prop.pos.x, prop.pos.y + 1.82f * prop.scale, prop.pos.z, 0f, 0.42f * fl, 0.58f * fl, 0.42f * fl, emissive = 1.25f)
+            } else if (prop.kind == PropKind.BRAZIER_STAND) {
+                val fl = 0.85f + 0.24f * sin(worldTime * 19f + prop.pos.z)
+                drawPbrMesh(campfireMesh, prop.pos.x, prop.pos.y + 1.56f * prop.scale, prop.pos.z, 0f, 0.30f * fl, 0.44f * fl, 0.30f * fl, emissive = 1.20f)
             }
         }
 
-        // 4b. Ground Weapon & Arrow Pickups
+        // 4b. Ground Weapon, Arrow & Health Elixir Pickups
         for (pk in sim.pickups) {
             if (!pk.active) continue
             val pulse = 0.85f + 0.15f * sin(worldTime * 4f + pk.id)
@@ -548,11 +570,16 @@ class HaftKhanRenderer(
                 PickupKind.GORZ -> gorzMesh
                 PickupKind.BOW -> bowMesh
                 PickupKind.FIRE_ARROWS, PickupKind.PIERCE_ARROWS -> arrowMesh
+                PickupKind.HEALTH_ELIXIR -> elixirMesh
             }
             val hoverY = pk.pos.y + 0.55f + 0.10f * sin(worldTime * 3.2f + pk.id)
             val spinYaw = worldTime * 55f + pk.id * 45f
-            val em = if (pk.kind == PickupKind.FIRE_ARROWS) 0.55f else 0.25f
-            drawPbrMesh(mesh, pk.pos.x, hoverY, pk.pos.z, spinYaw, 1.35f, 1.35f, 1.35f, emissive = em, pitchDeg = 35f)
+            val em = when (pk.kind) {
+                PickupKind.HEALTH_ELIXIR -> 0.60f
+                PickupKind.FIRE_ARROWS -> 0.55f
+                else -> 0.25f
+            }
+            drawPbrMesh(mesh, pk.pos.x, hoverY, pk.pos.z, spinYaw, 1.35f, 1.35f, 1.35f, emissive = em, pitchDeg = if (pk.kind == PickupKind.HEALTH_ELIXIR) 0f else 35f)
         }
 
         // 5. Rostam (3P full articulated body + shield, or 1P PUBG/Batman armored arms + shield + weapon)
@@ -720,34 +747,55 @@ class HaftKhanRenderer(
     private fun uploadPointLights() {
         ptPosArr.fill(0f)
         ptColArr.fill(0f)
-        var count = 0
+        val bestIdx = IntArray(4) { -1 }
+        val bestDist = FloatArray(4) { Float.MAX_VALUE }
+        for (i in sim.props.indices) {
+            val prop = sim.props[i]
+            if (!prop.active) continue
+            if (prop.kind != PropKind.FIRE_ALTAR && prop.kind != PropKind.CAMPFIRE &&
+                prop.kind != PropKind.BRAZIER_STAND && prop.kind != PropKind.ILLUSION_CRYSTAL) continue
+            val dx = prop.pos.x - sim.playerPos.x
+            val dz = prop.pos.z - sim.playerPos.z
+            val d2 = dx * dx + dz * dz
+            for (slot in 0 until 4) {
+                if (d2 < bestDist[slot]) {
+                    for (shift in 3 downTo slot + 1) {
+                        bestDist[shift] = bestDist[shift - 1]
+                        bestIdx[shift] = bestIdx[shift - 1]
+                    }
+                    bestDist[slot] = d2
+                    bestIdx[slot] = i
+                    break
+                }
+            }
+        }
+
         val flicker = 0.88f + 0.12f * sin(worldTime * 17f)
-        for (prop in sim.props) {
-            if (!prop.active || count >= 4) continue
+        for (slot in 0 until 4) {
+            val idx = bestIdx[slot]
+            if (idx < 0) continue
+            val prop = sim.props[idx]
+            val base = slot * 4
+            val cBase = slot * 3
             when (prop.kind) {
-                PropKind.FIRE_ALTAR, PropKind.CAMPFIRE -> {
-                    val base = count * 4
+                PropKind.FIRE_ALTAR, PropKind.CAMPFIRE, PropKind.BRAZIER_STAND -> {
+                    val isBrazier = prop.kind == PropKind.BRAZIER_STAND
                     ptPosArr[base] = prop.pos.x
-                    ptPosArr[base + 1] = prop.pos.y + 1.9f
+                    ptPosArr[base + 1] = prop.pos.y + if (isBrazier) 1.65f * prop.scale else 1.9f
                     ptPosArr[base + 2] = prop.pos.z
-                    ptPosArr[base + 3] = 16f
-                    val cBase = count * 3
+                    ptPosArr[base + 3] = if (isBrazier) 14f else 17f
                     ptColArr[cBase] = 1.0f * flicker
-                    ptColArr[cBase + 1] = 0.52f * flicker
+                    ptColArr[cBase + 1] = (if (isBrazier) 0.56f else 0.52f) * flicker
                     ptColArr[cBase + 2] = 0.16f * flicker
-                    count++
                 }
                 PropKind.ILLUSION_CRYSTAL -> {
-                    val base = count * 4
                     ptPosArr[base] = prop.pos.x
                     ptPosArr[base + 1] = prop.pos.y + 1.2f
                     ptPosArr[base + 2] = prop.pos.z
-                    ptPosArr[base + 3] = 13f
-                    val cBase = count * 3
+                    ptPosArr[base + 3] = 14f
                     ptColArr[cBase] = 0.18f
                     ptColArr[cBase + 1] = 0.92f
                     ptColArr[cBase + 2] = 0.86f
-                    count++
                 }
                 else -> {}
             }
@@ -770,6 +818,14 @@ class HaftKhanRenderer(
         PropKind.OASIS_SPRING -> springMesh
         PropKind.CAMPFIRE -> campfireMesh
         PropKind.TORCH -> fireAltarMesh
+        PropKind.OBELISK -> obeliskMesh
+        PropKind.RUINED_WALL -> ruinedWallMesh
+        PropKind.WAR_TENT -> warTentMesh
+        PropKind.TREASURE_CHEST -> treasureChestMesh
+        PropKind.BRAZIER_STAND -> brazierStandMesh
+        PropKind.STATUE_LION -> lionStatueMesh
+        PropKind.DEAD_TREE -> deadTreeMesh
+        PropKind.SHIELD_RACK -> shieldRackMesh
     }
 
     private fun meshForEnemy(e: EnemyEntity): GpuMesh = when (e.kind) {

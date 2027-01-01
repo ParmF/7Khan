@@ -257,7 +257,7 @@ object MeshBuilder {
         val acc = MeshAccumulator()
         val stacks = 12
         val slices = 24
-        val rad = 115f
+        val rad = 165f
         val base = acc.currentVertexCount()
         for (i in 0..stacks) {
             val v = i.toFloat() / stacks
@@ -647,6 +647,146 @@ object MeshBuilder {
     fun buildUnitSphere(r: Float, g: Float, b: Float): MeshData {
         val acc = MeshAccumulator()
         acc.addEllipsoid(0f, 0f, 0f, 0.5f, 0.5f, 0.5f, 8, 12, r, g, b, roughness = 0.35f, matId = MatId.METAL)
+        return acc.build()
+    }
+
+    fun buildObelisk(): MeshData {
+        val acc = MeshAccumulator()
+        // Stepped sandstone base
+        acc.addBox(0f, 0.32f, 0f, 1.15f, 0.32f, 1.15f, 0.62f, 0.55f, 0.45f, 0.84f, 0.05f, MatId.STONE)
+        acc.addBox(0f, 0.78f, 0f, 0.88f, 0.20f, 0.88f, 0.72f, 0.65f, 0.52f, 0.78f, 0.05f, MatId.STONE)
+        // Lapis-gold tile band
+        acc.addBox(0f, 1.25f, 0f, 0.76f, 0.28f, 0.76f, 1f, 1f, 1f, 0.32f, 0.28f, MatId.TILE, 2f, 1f)
+        // Tall tapering shaft (4-sided)
+        acc.addTaperedLimb(0f, 1.52f, 0f, 0.68f, 0.38f, 5.8f, 4, 0.78f, 0.71f, 0.56f, roughness = 0.74f, matId = MatId.STONE, uRepeat = 1f, vRepeat = 4f)
+        // Golden pyramidion cap
+        acc.addTaperedLimb(0f, 7.32f, 0f, 0.40f, 0.02f, 1.15f, 4, 0.94f, 0.78f, 0.26f, roughness = 0.22f, metallic = 0.92f, matId = MatId.METAL)
+        return acc.build()
+    }
+
+    fun buildRuinedWall(): MeshData {
+        val acc = MeshAccumulator()
+        // Main weathered sandstone wall
+        acc.addBox(0f, 1.15f, 0f, 2.85f, 1.15f, 0.48f, 0.70f, 0.62f, 0.49f, 0.84f, 0.04f, MatId.STONE, 3f, 2f)
+        // Persian star-tile inlay stripe
+        acc.addBox(0f, 1.68f, 0f, 2.87f, 0.24f, 0.51f, 1f, 1f, 1f, 0.34f, 0.24f, MatId.TILE, 4f, 1f)
+        // Stepped crenellations (broken battlements)
+        acc.addBox(-2.15f, 2.68f, 0f, 0.52f, 0.42f, 0.52f, 0.76f, 0.68f, 0.54f, 0.80f, 0.04f, MatId.STONE)
+        acc.addBox(-0.65f, 2.55f, 0f, 0.56f, 0.28f, 0.52f, 0.74f, 0.66f, 0.52f, 0.82f, 0.04f, MatId.STONE)
+        acc.addBox(0.95f, 2.74f, 0f, 0.58f, 0.48f, 0.52f, 0.76f, 0.68f, 0.54f, 0.80f, 0.04f, MatId.STONE)
+        acc.addBox(2.35f, 2.45f, 0f, 0.42f, 0.20f, 0.50f, 0.68f, 0.60f, 0.48f, 0.85f, 0.04f, MatId.STONE)
+        // Base plinth
+        acc.addBox(0f, 0.20f, 0f, 3.05f, 0.20f, 0.64f, 0.58f, 0.52f, 0.42f, 0.86f, 0.04f, MatId.STONE)
+        return acc.build()
+    }
+
+    fun buildWarTent(): MeshData {
+        val acc = MeshAccumulator()
+        // Corner wooden poles
+        val poles = arrayOf(-2.0f to -1.7f, 2.0f to -1.7f, -2.0f to 1.7f, 2.0f to 1.7f)
+        for ((px, pz) in poles) {
+            acc.addTaperedLimb(px, 0f, pz, 0.08f, 0.06f, 2.65f, 8, 0.42f, 0.27f, 0.14f, roughness = 0.78f, matId = MatId.CLOTH)
+        }
+        // Center mast + golden finial
+        acc.addTaperedLimb(0f, 0f, 0f, 0.11f, 0.08f, 4.65f, 8, 0.38f, 0.24f, 0.13f, roughness = 0.75f, matId = MatId.CLOTH)
+        acc.addEllipsoid(0f, 4.80f, 0f, 0.18f, 0.26f, 0.18f, 6, 8, 0.94f, 0.78f, 0.24f, roughness = 0.22f, metallic = 0.92f, matId = MatId.METAL)
+        // Royal crimson sloped tent roof (4 triangular/quad faces + back wall cloth)
+        acc.addTri(-2.35f, 2.45f, 2.05f, 2.35f, 2.45f, 2.05f, 0f, 4.60f, 0f, 0.72f, 0.14f, 0.18f, roughness = 0.72f, matId = MatId.CLOTH)
+        acc.addTri(2.35f, 2.45f, -2.05f, -2.35f, 2.45f, -2.05f, 0f, 4.60f, 0f, 0.66f, 0.12f, 0.16f, roughness = 0.72f, matId = MatId.CLOTH)
+        acc.addTri(-2.35f, 2.45f, -2.05f, -2.35f, 2.45f, 2.05f, 0f, 4.60f, 0f, 0.84f, 0.66f, 0.22f, roughness = 0.62f, matId = MatId.CLOTH)
+        acc.addTri(2.35f, 2.45f, 2.05f, 2.35f, 2.45f, -2.05f, 0f, 4.60f, 0f, 0.84f, 0.66f, 0.22f, roughness = 0.62f, matId = MatId.CLOTH)
+        // Decorative Lapis-gold valance skirt around eaves
+        acc.addBox(0f, 2.38f, 1.98f, 2.32f, 0.20f, 0.05f, 1f, 1f, 1f, 0.42f, 0.22f, MatId.TILE, 4f, 1f)
+        acc.addBox(0f, 2.38f, -1.98f, 2.32f, 0.20f, 0.05f, 1f, 1f, 1f, 0.42f, 0.22f, MatId.TILE, 4f, 1f)
+        // Back & side draped curtains
+        acc.addBox(0f, 1.15f, -1.72f, 2.05f, 1.15f, 0.06f, 0.62f, 0.12f, 0.16f, 0.78f, 0.05f, MatId.CLOTH)
+        acc.addBox(-2.02f, 1.15f, -0.35f, 0.06f, 1.15f, 1.35f, 0.56f, 0.11f, 0.15f, 0.78f, 0.05f, MatId.CLOTH)
+        acc.addBox(2.02f, 1.15f, -0.35f, 0.06f, 1.15f, 1.35f, 0.56f, 0.11f, 0.15f, 0.78f, 0.05f, MatId.CLOTH)
+        // Woven carpet inside tent
+        acc.addBox(0f, 0.05f, 0.1f, 1.65f, 0.05f, 1.55f, 1f, 1f, 1f, 0.5f, 0.1f, MatId.TILE, 2f, 2f)
+        return acc.build()
+    }
+
+    fun buildTreasureChest(): MeshData {
+        val acc = MeshAccumulator()
+        // Cedar wood body
+        acc.addBox(0f, 0.34f, 0f, 0.68f, 0.34f, 0.44f, 0.42f, 0.24f, 0.12f, 0.72f, 0.08f, MatId.CLOTH)
+        // Domed lid
+        acc.addEllipsoid(0f, 0.68f, 0f, 0.68f, 0.22f, 0.44f, 6, 10, 0.46f, 0.26f, 0.13f, roughness = 0.68f, matId = MatId.CLOTH)
+        // Hammered gold reinforcement bands
+        acc.addBox(-0.42f, 0.42f, 0f, 0.06f, 0.42f, 0.47f, 0.92f, 0.74f, 0.22f, 0.24f, 0.90f, MatId.METAL)
+        acc.addBox(0.42f, 0.42f, 0f, 0.06f, 0.42f, 0.47f, 0.92f, 0.74f, 0.22f, 0.24f, 0.90f, MatId.METAL)
+        // Turquoise clasp lock on front
+        acc.addBox(0f, 0.56f, 0.46f, 0.11f, 0.12f, 0.05f, 0.14f, 0.84f, 0.78f, 0.20f, 0.45f, MatId.METAL)
+        return acc.build()
+    }
+
+    fun buildBrazierStand(): MeshData {
+        val acc = MeshAccumulator()
+        // Tripod wrought-iron legs
+        acc.addTaperedLimb(-0.34f, 0f, 0.20f, 0.05f, 0.04f, 1.35f, 6, 0.22f, 0.20f, 0.19f, tiltZ = -0.20f, roughness = 0.42f, metallic = 0.78f, matId = MatId.METAL)
+        acc.addTaperedLimb(0.34f, 0f, 0.20f, 0.05f, 0.04f, 1.35f, 6, 0.22f, 0.20f, 0.19f, tiltZ = -0.20f, roughness = 0.42f, metallic = 0.78f, matId = MatId.METAL)
+        acc.addTaperedLimb(0f, 0f, -0.38f, 0.05f, 0.04f, 1.35f, 6, 0.22f, 0.20f, 0.19f, tiltZ = 0.36f, roughness = 0.42f, metallic = 0.78f, matId = MatId.METAL)
+        // Golden rim fire bowl
+        acc.addTaperedLimb(0f, 1.15f, 0f, 0.28f, 0.58f, 0.36f, 12, 0.82f, 0.64f, 0.26f, roughness = 0.30f, metallic = 0.82f, matId = MatId.METAL)
+        // Coal bed
+        acc.addEllipsoid(0f, 1.48f, 0f, 0.40f, 0.12f, 0.40f, 5, 8, 1.0f, 0.38f, 0.08f, roughness = 0.3f, matId = MatId.METAL)
+        return acc.build()
+    }
+
+    fun buildLionStatue(): MeshData {
+        val acc = MeshAccumulator()
+        // Stepped carved stone pedestal
+        acc.addBox(0f, 0.40f, 0f, 0.95f, 0.40f, 1.45f, 0.66f, 0.60f, 0.48f, 0.82f, 0.05f, MatId.STONE)
+        acc.addBox(0f, 0.86f, 0f, 0.86f, 0.08f, 1.35f, 1f, 1f, 1f, 0.36f, 0.25f, MatId.TILE, 2f, 1f)
+        // Recumbent stone lion body
+        acc.addEllipsoid(0f, 1.42f, -0.10f, 0.44f, 0.42f, 0.88f, 10, 12, 0.76f, 0.70f, 0.56f, roughness = 0.76f, metallic = 0.08f, matId = MatId.STONE)
+        // Sculpted stone mane & head
+        acc.addEllipsoid(0f, 1.82f, 0.62f, 0.48f, 0.48f, 0.40f, 10, 12, 0.68f, 0.62f, 0.48f, roughness = 0.80f, metallic = 0.08f, matId = MatId.STONE)
+        acc.addEllipsoid(0f, 1.82f, 0.92f, 0.24f, 0.22f, 0.26f, 8, 10, 0.78f, 0.72f, 0.58f, roughness = 0.74f, metallic = 0.08f, matId = MatId.STONE)
+        // Front outstretched paws
+        acc.addBox(-0.26f, 1.06f, 0.85f, 0.16f, 0.14f, 0.36f, 0.74f, 0.68f, 0.54f, 0.78f, 0.05f, MatId.STONE)
+        acc.addBox(0.26f, 1.06f, 0.85f, 0.16f, 0.14f, 0.36f, 0.74f, 0.68f, 0.54f, 0.78f, 0.05f, MatId.STONE)
+        // Gold brow band
+        acc.addBox(0f, 2.04f, 0.82f, 0.24f, 0.05f, 0.18f, 0.92f, 0.76f, 0.26f, 0.25f, 0.88f, MatId.METAL)
+        return acc.build()
+    }
+
+    fun buildDeadTree(): MeshData {
+        val acc = MeshAccumulator()
+        // Gnarled trunk
+        acc.addTaperedLimb(0f, 0f, 0f, 0.42f, 0.22f, 3.1f, 8, 0.30f, 0.23f, 0.18f, tiltZ = 0.35f, roughness = 0.92f, matId = MatId.STONE)
+        acc.addTaperedLimb(0.05f, 2.95f, 0.30f, 0.22f, 0.06f, 2.2f, 6, 0.28f, 0.21f, 0.16f, tiltZ = -0.55f, roughness = 0.92f, matId = MatId.STONE)
+        // Twisted side limbs
+        acc.addTaperedLimb(0.08f, 2.2f, 0.18f, 0.16f, 0.04f, 1.85f, 6, 0.26f, 0.20f, 0.15f, tiltZ = 1.05f, roughness = 0.92f, matId = MatId.STONE)
+        acc.addTaperedLimb(-0.14f, 2.4f, 0.22f, 0.15f, 0.04f, 1.75f, 6, 0.26f, 0.20f, 0.15f, tiltZ = -0.95f, roughness = 0.92f, matId = MatId.STONE)
+        return acc.build()
+    }
+
+    fun buildShieldRack(): MeshData {
+        val acc = MeshAccumulator()
+        // Wooden A-frame crossbar
+        acc.addBox(-0.95f, 0.78f, 0f, 0.08f, 0.78f, 0.10f, 0.42f, 0.27f, 0.14f, 0.78f, 0.05f, MatId.CLOTH)
+        acc.addBox(0.95f, 0.78f, 0f, 0.08f, 0.78f, 0.10f, 0.42f, 0.27f, 0.14f, 0.78f, 0.05f, MatId.CLOTH)
+        acc.addBox(0f, 1.38f, 0f, 1.08f, 0.09f, 0.12f, 0.46f, 0.30f, 0.16f, 0.76f, 0.05f, MatId.CLOTH)
+        acc.addBox(0f, 0.45f, 0f, 1.08f, 0.08f, 0.12f, 0.46f, 0.30f, 0.16f, 0.76f, 0.05f, MatId.CLOTH)
+        // Two mounted round bronze shields
+        acc.addEllipsoid(-0.46f, 0.92f, 0.18f, 0.38f, 0.38f, 0.07f, 6, 12, 0.78f, 0.58f, 0.22f, roughness = 0.32f, metallic = 0.78f, matId = MatId.METAL)
+        acc.addEllipsoid(0.46f, 0.92f, 0.18f, 0.38f, 0.38f, 0.07f, 6, 12, 0.18f, 0.56f, 0.62f, roughness = 0.35f, metallic = 0.65f, matId = MatId.TILE)
+        // Upright spears behind rack
+        acc.addTaperedLimb(-0.78f, 0f, -0.18f, 0.03f, 0.02f, 2.35f, 6, 0.44f, 0.28f, 0.15f, roughness = 0.7f, matId = MatId.CLOTH)
+        acc.addTaperedLimb(0.78f, 0f, -0.18f, 0.03f, 0.02f, 2.35f, 6, 0.44f, 0.28f, 0.15f, roughness = 0.7f, matId = MatId.CLOTH)
+        acc.addTaperedLimb(-0.78f, 2.35f, -0.18f, 0.05f, 0.01f, 0.32f, 4, 0.86f, 0.88f, 0.94f, roughness = 0.2f, metallic = 0.92f, matId = MatId.METAL)
+        acc.addTaperedLimb(0.78f, 2.35f, -0.18f, 0.05f, 0.01f, 0.32f, 4, 0.86f, 0.88f, 0.94f, roughness = 0.2f, metallic = 0.92f, matId = MatId.METAL)
+        return acc.build()
+    }
+
+    fun buildHealthElixir(): MeshData {
+        val acc = MeshAccumulator()
+        // Glowing ruby potion vessel with golden neck
+        acc.addEllipsoid(0f, 0.32f, 0f, 0.26f, 0.30f, 0.26f, 8, 12, 0.92f, 0.16f, 0.24f, roughness = 0.16f, metallic = 0.35f, matId = MatId.METAL)
+        acc.addTaperedLimb(0f, 0.56f, 0f, 0.11f, 0.15f, 0.22f, 10, 0.92f, 0.76f, 0.26f, roughness = 0.22f, metallic = 0.90f, matId = MatId.METAL)
+        acc.addEllipsoid(0f, 0.82f, 0f, 0.10f, 0.09f, 0.10f, 6, 8, 0.18f, 0.88f, 0.82f, roughness = 0.20f, metallic = 0.45f, matId = MatId.METAL)
         return acc.build()
     }
 }

@@ -273,7 +273,9 @@ object Localization {
         "toast_got_gorz" to "Equipped Ox-Headed Gorz!",
         "toast_got_bow" to "Equipped Persian Bow (+16 Arrows)!",
         "toast_got_fire_arrows" to "Equipped Fire Arrows (+14)!",
-        "toast_got_pierce_arrows" to "Equipped Piercing Arrows (+14)!"
+        "toast_got_pierce_arrows" to "Equipped Piercing Arrows (+14)!",
+        "pickup_health_elixir" to "DRINK ELIXIR",
+        "toast_got_elixir" to "Health & Stamina Restored!"
     )
 
     private val faMap = mapOf(
@@ -384,6 +386,8 @@ object Localization {
         "toast_got_gorz" to "گرز گاوسر برداشته شد!",
         "toast_got_bow" to "کمان کیانی برداشته شد (+۱۶ تیر)!",
         "toast_got_fire_arrows" to "تیر آتشین برداشته شد (+۱۴)!",
-        "toast_got_pierce_arrows" to "تیر زره‌شکاف برداشته شد (+۱۴)!"
+        "toast_got_pierce_arrows" to "تیر زره‌شکاف برداشته شد (+۱۴)!",
+        "pickup_health_elixir" to "نوشیدن اکسیر",
+        "toast_got_elixir" to "جان و نیرو بازیابی شد!"
     )
 }

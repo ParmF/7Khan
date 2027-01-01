@@ -77,7 +77,15 @@ enum class PropKind {
     BANNER,
     AMPHORA,
     ILLUSION_CRYSTAL,
-    OASIS_SPRING
+    OASIS_SPRING,
+    OBELISK,
+    RUINED_WALL,
+    WAR_TENT,
+    TREASURE_CHEST,
+    BRAZIER_STAND,
+    STATUE_LION,
+    DEAD_TREE,
+    SHIELD_RACK
 }
 
 data class ProjectileEntity(
@@ -130,5 +138,5 @@ data class TrialEnvironment(
     val lightDir: Vec3,
     val lightColor: Triple<Float, Float, Float>,
     val ambientColor: Triple<Float, Float, Float>,
-    val arenaRadius: Float = 42f
+    val arenaRadius: Float = 76f
 )

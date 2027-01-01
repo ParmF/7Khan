@@ -163,6 +163,39 @@ class HaftKhanGameTests {
     }
 
     @Test
+    fun extendedLevelsContainNewObjectsAndHealthElixirHeals() {
+        val sim = GameSimulation()
+        val newKinds = setOf(
+            PropKind.OBELISK,
+            PropKind.RUINED_WALL,
+            PropKind.WAR_TENT,
+            PropKind.TREASURE_CHEST,
+            PropKind.BRAZIER_STAND,
+            PropKind.STATUE_LION,
+            PropKind.SHIELD_RACK
+        )
+        for (trial in TrialId.entries) {
+            sim.startTrial(trial, PlayerProgress())
+            assertTrue("Arena should be extended for $trial", sim.environment.arenaRadius >= 70f)
+            val propKinds = sim.props.map { it.kind }.toSet()
+            assertTrue("Expected new Persian world objects in $trial", propKinds.intersect(newKinds).size >= 4)
+            assertTrue("Expected Health Elixir pickup in $trial", sim.pickups.any { it.kind == PickupKind.HEALTH_ELIXIR })
+        }
+
+        sim.startTrial(TrialId.KHAN_2_DESERT, PlayerProgress())
+        sim.playerHp = sim.playerMaxHp * 0.4f
+        sim.stamina = 15f
+        sim.thirst = 30f
+        val elixir = sim.pickups.first { it.kind == PickupKind.HEALTH_ELIXIR }
+        sim.playerPos.set(elixir.pos.x, elixir.pos.y, elixir.pos.z)
+        assertEquals(PickupKind.HEALTH_ELIXIR, sim.buildHudSnapshot(60).nearbyPickup)
+        sim.collectNearbyPickup()
+        assertTrue(sim.playerHp > sim.playerMaxHp * 0.8f)
+        assertEquals(sim.maxStamina, sim.stamina, 0.01f)
+        assertTrue(sim.thirst >= 74f)
+    }
+
+    @Test
     fun khan4IllusionCrystalsRevealJadu() {
         val sim = GameSimulation()
         sim.startTrial(TrialId.KHAN_4_SORCERESS, PlayerProgress())

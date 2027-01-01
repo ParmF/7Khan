@@ -106,15 +106,15 @@ class GameSimulation {
             TrialId.KHAN_1_LION -> 0.15f * sin(x * 0.12f) * cos(z * 0.12f)
             TrialId.KHAN_2_DESERT -> 0.85f * sin(x * 0.08f) + 0.55f * cos(z * 0.1f)
             TrialId.KHAN_3_DRAGON -> {
-                val edge = (sqrt(x * x + z * z) - 24f).coerceAtLeast(0f)
-                0.25f * sin(x * 0.15f) + edge * 0.18f
+                val edge = (sqrt(x * x + z * z) - 56f).coerceAtLeast(0f)
+                0.28f * sin(x * 0.12f) + edge * 0.18f
             }
-            TrialId.KHAN_4_SORCERESS -> 0.20f * cos(x * 0.14f) * sin(z * 0.14f)
-            TrialId.KHAN_5_OLAD -> 0.6f * sin(x * 0.09f) * cos(z * 0.09f) + 0.3f * cos(z * 0.06f)
-            TrialId.KHAN_6_ARZHANG -> 0.35f * sin(x * 0.13f + z * 0.08f)
+            TrialId.KHAN_4_SORCERESS -> 0.22f * cos(x * 0.12f) * sin(z * 0.12f)
+            TrialId.KHAN_5_OLAD -> 0.65f * sin(x * 0.08f) * cos(z * 0.08f) + 0.35f * cos(z * 0.05f)
+            TrialId.KHAN_6_ARZHANG -> 0.38f * sin(x * 0.11f + z * 0.07f)
             TrialId.KHAN_7_DIV_SEPID -> {
-                val bowl = (sqrt(x * x + z * z) - 26f).coerceAtLeast(0f) * 0.25f
-                bowl + 0.18f * sin(x * 0.2f) * cos(z * 0.2f)
+                val bowl = (sqrt(x * x + z * z) - 60f).coerceAtLeast(0f) * 0.24f
+                bowl + 0.20f * sin(x * 0.16f) * cos(z * 0.16f)
             }
         }
     }
@@ -133,7 +133,7 @@ class GameSimulation {
         thirst = 100f
         heat = if (trial == TrialId.KHAN_2_DESERT) 35f else 0f
 
-        playerPos.set(0f, terrainHeight(0f, -12f), -12f)
+        playerPos.set(0f, terrainHeight(0f, -38f), -38f)
         playerVelY = 0f
         playerYawDeg = 0f
         cameraYawDeg = 0f
@@ -154,12 +154,12 @@ class GameSimulation {
         rakhsh.mounted = false
         rakhsh.hp = 180f + progress.enduranceLevel * 20f
         rakhsh.maxHp = rakhsh.hp
-        rakhsh.pos.set(4.4f, terrainHeight(4.4f, -10f), -10f)
+        rakhsh.pos.set(4.4f, terrainHeight(4.4f, -36f), -36f)
         rakhsh.yawDeg = 0f
         rakhsh.kickCooldown = 0f
 
         ramGuide.active = (trial == TrialId.KHAN_2_DESERT)
-        ramGuide.pos.set(0f, terrainHeight(0f, -4f), -4f)
+        ramGuide.pos.set(0f, terrainHeight(0f, -26f), -26f)
         ramGuide.yawDeg = 0f
 
         enemies.clear()
@@ -172,13 +172,21 @@ class GameSimulation {
     }
 
     private fun populateTrial(trial: TrialId) {
-        // Place Shamshir, Gorz, Bow, and special Arrow quivers on the ground in all stages
+        fun addProp(kind: PropKind, x: Float, z: Float, scale: Float = 1f, yaw: Float = 0f) {
+            props.add(PropEntity(kind = kind, pos = Vec3(x, terrainHeight(x, z), z), scale = scale, yawDeg = yaw))
+        }
+
+        // Place Shamshir, Gorz, Bow, Arrow quivers & Health Elixirs on the ground along every stage
         val groundPickups = listOf(
-            PickupKind.SHAMSHIR to (-3.2f to -6.0f),
-            PickupKind.GORZ to (3.2f to -6.0f),
-            PickupKind.BOW to (0f to -3.5f),
-            PickupKind.FIRE_ARROWS to (-5.2f to -1.0f),
-            PickupKind.PIERCE_ARROWS to (5.2f to -1.0f)
+            PickupKind.SHAMSHIR to (-3.4f to -30.5f),
+            PickupKind.GORZ to (3.4f to -30.5f),
+            PickupKind.BOW to (0f to -27.5f),
+            PickupKind.FIRE_ARROWS to (-5.4f to -16.0f),
+            PickupKind.PIERCE_ARROWS to (5.4f to -16.0f),
+            PickupKind.HEALTH_ELIXIR to (0f to -8.0f),
+            PickupKind.HEALTH_ELIXIR to (-8.5f to 16.0f),
+            PickupKind.FIRE_ARROWS to (8.5f to 16.0f),
+            PickupKind.HEALTH_ELIXIR to (0f to 26.0f)
         )
         for ((kind, xz) in groundPickups) {
             val px = xz.first
@@ -186,154 +194,293 @@ class GameSimulation {
             pickups.add(WeaponPickup(id = nextEntityId++, kind = kind, pos = Vec3(px, terrainHeight(px, pz), pz)))
         }
 
-        // Monumental Persepolis columns & Persian stone archways around the arena
-        for (i in 0 until 8) {
-            val angle = (i / 8f) * 6.28318f
-            val dist = 24f + (i % 2) * 5f
+        // Southern starting camp outpost (tents, shield racks, treasure chests, braziers, banners)
+        addProp(PropKind.PERSIAN_GATE, 0f, -44f, 1.25f, 0f)
+        addProp(PropKind.WAR_TENT, -10.5f, -36f, 1.0f, 32f)
+        addProp(PropKind.WAR_TENT, 10.5f, -36f, 1.0f, -32f)
+        addProp(PropKind.SHIELD_RACK, -6.4f, -33.5f, 1.0f, 20f)
+        addProp(PropKind.SHIELD_RACK, 6.4f, -33.5f, 1.0f, -20f)
+        addProp(PropKind.TREASURE_CHEST, -9.2f, -31.8f, 1.0f, 40f)
+        addProp(PropKind.TREASURE_CHEST, 9.2f, -31.8f, 1.0f, -40f)
+        addProp(PropKind.BRAZIER_STAND, -4.6f, -32.5f, 1.0f, 0f)
+        addProp(PropKind.BRAZIER_STAND, 4.6f, -32.5f, 1.0f, 0f)
+        addProp(PropKind.BANNER, -6.2f, -36.5f, 1.0f, 12f)
+        addProp(PropKind.BANNER, 6.2f, -36.5f, 1.0f, -12f)
+        addProp(PropKind.AMPHORA, -7.8f, -33.0f, 0.95f)
+        addProp(PropKind.AMPHORA, 7.8f, -33.0f, 0.95f)
+
+        // Grand colonnaded processional avenue leading north toward the trial sanctum
+        val avenueZs = listOf(-24f, -12f, 0f, 12f, 24f)
+        for ((idx, az) in avenueZs.withIndex()) {
+            val sideX = if (idx % 2 == 0) 9.5f else 11.2f
+            if (idx == 2) {
+                addProp(PropKind.STATUE_LION, -8.5f, az, 1.1f, 90f)
+                addProp(PropKind.STATUE_LION, 8.5f, az, 1.1f, -90f)
+                addProp(PropKind.PERSIAN_GATE, 0f, az, 1.2f, 0f)
+                addProp(PropKind.BRAZIER_STAND, -4.8f, az - 1.5f, 1.05f, 0f)
+                addProp(PropKind.BRAZIER_STAND, 4.8f, az - 1.5f, 1.05f, 0f)
+            } else {
+                addProp(PropKind.PERSEPOLIS_COLUMN, -sideX, az, 1.08f, 0f)
+                addProp(PropKind.PERSEPOLIS_COLUMN, sideX, az, 1.08f, 0f)
+                addProp(PropKind.BANNER, -sideX + 2.1f, az, 1.0f, 15f)
+                addProp(PropKind.BANNER, sideX - 2.1f, az, 1.0f, -15f)
+            }
+            if (idx == 1 || idx == 3) {
+                addProp(PropKind.RUINED_WALL, -sideX - 5.2f, az, 1.05f, 75f)
+                addProp(PropKind.RUINED_WALL, sideX + 5.2f, az, 1.05f, -75f)
+                addProp(PropKind.OBELISK, -sideX - 8.5f, az + 4f, 1.0f, 0f)
+                addProp(PropKind.OBELISK, sideX + 8.5f, az + 4f, 1.0f, 0f)
+            }
+        }
+
+        // Mid-way royal fire altars flanking the sanctum approach
+        addProp(PropKind.FIRE_ALTAR, -5.8f, -18f, 1.05f, 15f)
+        addProp(PropKind.FIRE_ALTAR, 5.8f, -18f, 1.05f, -15f)
+        addProp(PropKind.FIRE_ALTAR, -6.5f, 18f, 1.1f, 20f)
+        addProp(PropKind.FIRE_ALTAR, 6.5f, 18f, 1.1f, -20f)
+
+        // Outer monumental perimeter ring (gates, obelisks, columns, walls, boulders)
+        for (i in 0 until 16) {
+            val angle = (i / 16f) * 6.28318f
+            val dist = 54f + (i % 2) * 8f
             val px = cos(angle) * dist
             val pz = sin(angle) * dist
             val kind = when {
-                i == 2 || i == 6 -> PropKind.PERSIAN_GATE
-                trial == TrialId.KHAN_7_DIV_SEPID -> if (i % 2 == 0) PropKind.PERSEPOLIS_COLUMN else PropKind.STALAGMITE
-                trial == TrialId.KHAN_6_ARZHANG -> if (i % 2 == 0) PropKind.PERSEPOLIS_COLUMN else PropKind.BOULDER
-                i % 2 == 0 -> PropKind.PERSEPOLIS_COLUMN
-                else -> PropKind.BOULDER
+                i % 4 == 0 -> PropKind.PERSIAN_GATE
+                i % 4 == 2 -> PropKind.OBELISK
+                trial == TrialId.KHAN_7_DIV_SEPID -> if (i % 2 == 1) PropKind.STALAGMITE else PropKind.RUINED_WALL
+                else -> if (i % 2 == 1) PropKind.RUINED_WALL else PropKind.BOULDER
             }
-            props.add(
-                PropEntity(
-                    kind = kind,
-                    pos = Vec3(px, terrainHeight(px, pz), pz),
-                    scale = 1.0f + (i % 3) * 0.22f,
-                    yawDeg = i * 45f
-                )
-            )
+            addProp(kind, px, pz, 1.15f + (i % 3) * 0.2f, i * 22.5f)
         }
-
-        // Royal Persian Fire Altars & Banners flanking the entry path
-        props.add(PropEntity(PropKind.FIRE_ALTAR, Vec3(-4.5f, terrainHeight(-4.5f, -7f), -7f), 1.0f, 15f))
-        props.add(PropEntity(PropKind.FIRE_ALTAR, Vec3(4.5f, terrainHeight(4.5f, -7f), -7f), 1.0f, -15f))
-        props.add(PropEntity(PropKind.BANNER, Vec3(-6.2f, terrainHeight(-6.2f, -10f), -10f), 1.0f, 10f))
-        props.add(PropEntity(PropKind.BANNER, Vec3(6.2f, terrainHeight(6.2f, -10f), -10f), 1.0f, -10f))
 
         when (trial) {
             TrialId.KHAN_1_LION -> {
-                props.add(PropEntity(PropKind.CAMPFIRE, Vec3(-2.5f, terrainHeight(-2.5f, -11f), -11f)))
-                props.add(PropEntity(PropKind.AMPHORA, Vec3(-3.8f, terrainHeight(-3.8f, -11.5f), -11.5f), 0.9f))
-                for (i in 0 until 32) {
-                    val a = i * 0.85f
-                    val r = 7.5f + (i % 8) * 3.6f
+                addProp(PropKind.CAMPFIRE, -2.8f, -35f)
+                addProp(PropKind.WAR_TENT, -14f, -8f, 1.0f, 60f)
+                addProp(PropKind.TREASURE_CHEST, 12.5f, -8f, 1.05f, -30f)
+                addProp(PropKind.SHIELD_RACK, 13.5f, 6f, 1.0f, -65f)
+                for (i in 0 until 54) {
+                    val a = i * 0.72f
+                    val r = 12f + (i % 9) * 5.1f
                     val rx = cos(a) * r
                     val rz = sin(a) * r
-                    props.add(PropEntity(PropKind.REED_CLUSTER, Vec3(rx, terrainHeight(rx, rz), rz), 1.05f + (i % 3) * 0.15f))
+                    if (kotlin.math.abs(rx) > 5.5f || rz > -20f) {
+                        addProp(PropKind.REED_CLUSTER, rx, rz, 1.1f + (i % 3) * 0.18f)
+                    }
+                }
+                for (i in 0 until 10) {
+                    val a = i * 0.62f + 0.2f
+                    addProp(PropKind.DEAD_TREE, cos(a) * 28f, sin(a) * 28f, 1.05f + (i % 2) * 0.25f, i * 36f)
                 }
                 enemies.add(
                     EnemyEntity(
                         id = nextEntityId++, kind = EnemyKind.LION, nameKey = "boss_lion",
-                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 12f), 12f),
-                        hp = 260f, maxHp = 260f, scale = 1.25f, speed = 5.6f, attackRange = 2.5f, attackDamage = 18f
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 32f), 32f),
+                        hp = 420f, maxHp = 420f, scale = 1.32f, speed = 5.6f, attackRange = 2.6f, attackDamage = 18f
                     )
                 )
             }
             TrialId.KHAN_2_DESERT -> {
-                for (i in 0 until 16) {
-                    val px = -22f + (i * 7.3f % 44f)
-                    val pz = -18f + ((i * 11.7f) % 40f)
-                    props.add(PropEntity(PropKind.BOULDER, Vec3(px, terrainHeight(px, pz), pz), 1.15f + (i % 3) * 0.35f, i * 37f))
+                for (i in 0 until 26) {
+                    val px = -46f + (i * 11.7f % 92f)
+                    val pz = -36f + ((i * 17.3f) % 86f)
+                    if (kotlin.math.abs(px) > 7f) {
+                        addProp(PropKind.BOULDER, px, pz, 1.25f + (i % 3) * 0.4f, i * 37f)
+                    }
                 }
-                val sx = 4f; val sz = 28f
-                props.add(PropEntity(PropKind.OASIS_SPRING, Vec3(sx, terrainHeight(sx, sz), sz), 2.8f))
-                props.add(PropEntity(PropKind.PERSIAN_GATE, Vec3(sx, terrainHeight(sx, sz + 6f), sz + 6f), 1.1f, 0f))
-                props.add(PropEntity(PropKind.AMPHORA, Vec3(sx - 2.2f, terrainHeight(sx - 2.2f, sz - 1.5f), sz - 1.5f), 1.0f))
-                props.add(PropEntity(PropKind.PALM_TREE, Vec3(sx - 3.8f, terrainHeight(sx - 3.8f, sz + 2f), sz + 2f)))
-                props.add(PropEntity(PropKind.PALM_TREE, Vec3(sx + 3.8f, terrainHeight(sx + 3.8f, sz + 2.5f), sz + 2.5f)))
+                // Desert ruin waypoint halfway across the dunes
+                addProp(PropKind.RUINED_WALL, -7f, 6f, 1.15f, 15f)
+                addProp(PropKind.RUINED_WALL, 7f, 6f, 1.15f, -15f)
+                addProp(PropKind.DEAD_TREE, -16f, -10f, 1.2f, 20f)
+                addProp(PropKind.DEAD_TREE, 16f, 22f, 1.15f, -35f)
+                addProp(PropKind.TREASURE_CHEST, 0f, 10f, 1.0f, 0f)
+                addProp(PropKind.OBELISK, -18f, 26f, 1.15f, 0f)
+                addProp(PropKind.OBELISK, 18f, 26f, 1.15f, 0f)
+
+                val sx = 4f; val sz = 52f
+                addProp(PropKind.OASIS_SPRING, sx, sz, 3.2f)
+                addProp(PropKind.PERSIAN_GATE, sx, sz + 7f, 1.25f, 0f)
+                addProp(PropKind.STATUE_LION, sx - 5.5f, sz - 2f, 1.1f, 35f)
+                addProp(PropKind.STATUE_LION, sx + 5.5f, sz - 2f, 1.1f, -35f)
+                addProp(PropKind.AMPHORA, sx - 2.6f, sz - 1.5f, 1.05f)
+                addProp(PropKind.AMPHORA, sx + 2.6f, sz - 1.5f, 1.05f)
+                addProp(PropKind.PALM_TREE, sx - 4.4f, sz + 2.5f, 1.1f)
+                addProp(PropKind.PALM_TREE, sx + 4.4f, sz + 2.5f, 1.1f)
+                addProp(PropKind.PALM_TREE, sx - 8.0f, sz + 0.5f, 0.95f)
+                addProp(PropKind.PALM_TREE, sx + 8.0f, sz + 0.5f, 0.95f)
             }
             TrialId.KHAN_3_DRAGON -> {
-                for (i in 0 until 10) {
-                    val a = i * 0.65f + 0.3f
-                    val px = cos(a) * 19f
-                    val pz = sin(a) * 19f
-                    props.add(PropEntity(PropKind.STALAGMITE, Vec3(px, terrainHeight(px, pz), pz), 1.1f, i * 40f))
+                for (i in 0 until 18) {
+                    val a = i * 0.36f + 0.2f
+                    val r = 26f + (i % 3) * 9f
+                    addProp(PropKind.STALAGMITE, cos(a) * r, sin(a) * r, 1.2f + (i % 2) * 0.35f, i * 40f)
+                }
+                for (i in 0 until 8) {
+                    val s = if (i % 2 == 0) -1f else 1f
+                    addProp(PropKind.DEAD_TREE, s * (16f + i * 2f), -18f + i * 8f, 1.2f, i * 45f)
+                }
+                addProp(PropKind.STATUE_LION, -12f, 24f, 1.2f, 90f)
+                addProp(PropKind.STATUE_LION, 12f, 24f, 1.2f, -90f)
+                addProp(PropKind.BRAZIER_STAND, -9f, 30f, 1.25f)
+                addProp(PropKind.BRAZIER_STAND, 9f, 30f, 1.25f)
+                addProp(PropKind.TREASURE_CHEST, -14f, 4f, 1.0f, 45f)
+
+                // Vanguard drake cultists guarding the canyon pass
+                val guards = listOf(-8f to -2f, 8f to -2f)
+                for ((gx, gz) in guards) {
+                    enemies.add(
+                        EnemyEntity(
+                            id = nextEntityId++, kind = EnemyKind.DEMON_MINION, nameKey = "boss_dragon",
+                            isBoss = false, pos = Vec3(gx, terrainHeight(gx, gz), gz),
+                            hp = 120f, maxHp = 120f, scale = 0.98f, speed = 4.2f, attackRange = 2.3f, attackDamage = 14f
+                        )
+                    )
                 }
                 enemies.add(
                     EnemyEntity(
                         id = nextEntityId++, kind = EnemyKind.DRAGON, nameKey = "boss_dragon",
-                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 15f), 15f),
-                        hp = 420f, maxHp = 420f, scale = 1.35f, speed = 4.6f, attackRange = 4.4f, attackDamage = 24f
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 34f), 34f),
+                        hp = 620f, maxHp = 620f, scale = 1.42f, speed = 4.7f, attackRange = 4.6f, attackDamage = 24f
                     )
                 )
             }
             TrialId.KHAN_4_SORCERESS -> {
-                props.add(PropEntity(PropKind.OASIS_SPRING, Vec3(0f, terrainHeight(0f, 4f), 4f), 2.4f))
-                props.add(PropEntity(PropKind.AMPHORA, Vec3(-2.6f, terrainHeight(-2.6f, 2.8f), 2.8f), 1.0f))
-                props.add(PropEntity(PropKind.AMPHORA, Vec3(2.6f, terrainHeight(2.6f, 2.8f), 2.8f), 1.0f))
-                props.add(PropEntity(PropKind.PALM_TREE, Vec3(-6f, terrainHeight(-6f, 6f), 6f)))
-                props.add(PropEntity(PropKind.PALM_TREE, Vec3(6f, terrainHeight(6f, 6f), 6f)))
-                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(-10f, terrainHeight(-10f, 2f), 2f)))
-                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(10f, terrainHeight(10f, 2f), 2f)))
-                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(0f, terrainHeight(0f, 16f), 16f)))
+                addProp(PropKind.OASIS_SPRING, 0f, 18f, 3.0f)
+                addProp(PropKind.AMPHORA, -3.2f, 16.5f, 1.05f)
+                addProp(PropKind.AMPHORA, 3.2f, 16.5f, 1.05f)
+                addProp(PropKind.WAR_TENT, -14f, 20f, 1.1f, 75f)
+                addProp(PropKind.WAR_TENT, 14f, 20f, 1.1f, -75f)
+                addProp(PropKind.TREASURE_CHEST, -11f, 25f, 1.0f, 25f)
+                addProp(PropKind.TREASURE_CHEST, 11f, 25f, 1.0f, -25f)
+                for (i in 0 until 12) {
+                    val a = (i / 12f) * 6.28318f
+                    addProp(PropKind.PALM_TREE, cos(a) * 18f, 18f + sin(a) * 16f, 0.95f + (i % 3) * 0.15f)
+                }
+                // Keep exactly 3 Illusion Crystals spread across the wider oasis garden
+                addProp(PropKind.ILLUSION_CRYSTAL, -18f, 8f, 1.15f)
+                addProp(PropKind.ILLUSION_CRYSTAL, 18f, 8f, 1.15f)
+                addProp(PropKind.ILLUSION_CRYSTAL, 0f, 38f, 1.15f)
+
+                val phantoms = listOf(-10f to -4f, 10f to -4f)
+                for ((px, pz) in phantoms) {
+                    enemies.add(
+                        EnemyEntity(
+                            id = nextEntityId++, kind = EnemyKind.DEMON_MINION, nameKey = "boss_jadu",
+                            isBoss = false, pos = Vec3(px, terrainHeight(px, pz), pz),
+                            hp = 115f, maxHp = 115f, scale = 0.95f, speed = 4.3f, attackRange = 2.2f, attackDamage = 13f
+                        )
+                    )
+                }
                 enemies.add(
                     EnemyEntity(
                         id = nextEntityId++, kind = EnemyKind.JADU_SORCERESS, nameKey = "boss_jadu",
-                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 12f), 12f),
-                        hp = 380f, maxHp = 380f, scale = 1.15f, speed = 4.4f, attackRange = 3.2f, attackDamage = 22f,
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 28f), 28f),
+                        hp = 560f, maxHp = 560f, scale = 1.2f, speed = 4.5f, attackRange = 3.2f, attackDamage = 22f,
                         revealed = false
                     )
                 )
             }
             TrialId.KHAN_5_OLAD -> {
-                for (i in 0 until 10) {
-                    val a = i * 0.62f
-                    val px = cos(a) * 18f
-                    val pz = sin(a) * 18f
-                    props.add(PropEntity(PropKind.PALM_TREE, Vec3(px, terrainHeight(px, pz), pz), 0.9f))
+                for (i in 0 until 18) {
+                    val a = i * 0.36f
+                    val r = 24f + (i % 2) * 12f
+                    addProp(PropKind.PALM_TREE, cos(a) * r, sin(a) * r, 0.95f + (i % 3) * 0.14f)
                 }
-                props.add(PropEntity(PropKind.PERSIAN_GATE, Vec3(0f, terrainHeight(0f, 21f), 21f), 1.2f, 0f))
+                addProp(PropKind.WAR_TENT, -16f, 22f, 1.05f, 80f)
+                addProp(PropKind.WAR_TENT, 16f, 22f, 1.05f, -80f)
+                addProp(PropKind.SHIELD_RACK, -10f, 28f, 1.05f, 25f)
+                addProp(PropKind.SHIELD_RACK, 10f, 28f, 1.05f, -25f)
+                addProp(PropKind.PERSIAN_GATE, 0f, 44f, 1.3f, 0f)
+                addProp(PropKind.STATUE_LION, -7f, 42f, 1.15f, 0f)
+                addProp(PropKind.STATUE_LION, 7f, 42f, 1.15f, 0f)
+
+                val escorts = listOf(-9f to -8f, 9f to -8f, 0f to 10f)
+                for ((ex, ez) in escorts) {
+                    enemies.add(
+                        EnemyEntity(
+                            id = nextEntityId++, kind = EnemyKind.DEMON_MINION, nameKey = "boss_olad",
+                            isBoss = false, pos = Vec3(ex, terrainHeight(ex, ez), ez),
+                            hp = 125f, maxHp = 125f, scale = 1.0f, speed = 4.4f, attackRange = 2.3f, attackDamage = 15f
+                        )
+                    )
+                }
                 enemies.add(
                     EnemyEntity(
                         id = nextEntityId++, kind = EnemyKind.OLAD_CHAMPION, nameKey = "boss_olad",
-                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 14f), 14f),
-                        hp = 400f, maxHp = 400f, scale = 1.1f, speed = 5.0f, attackRange = 2.8f, attackDamage = 22f
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 34f), 34f),
+                        hp = 580f, maxHp = 580f, scale = 1.16f, speed = 5.1f, attackRange = 2.9f, attackDamage = 22f
                     )
                 )
             }
             TrialId.KHAN_6_ARZHANG -> {
-                props.add(PropEntity(PropKind.CAMPFIRE, Vec3(-5f, terrainHeight(-5f, 4f), 4f)))
-                props.add(PropEntity(PropKind.CAMPFIRE, Vec3(5f, terrainHeight(5f, 4f), 4f)))
-                props.add(PropEntity(PropKind.PERSIAN_GATE, Vec3(0f, terrainHeight(0f, 23f), 23f), 1.25f, 0f))
-                val scoutOffsets = listOf(-7f to 4f, 7f to 4f, 0f to 8f)
+                addProp(PropKind.CAMPFIRE, -7f, -4f)
+                addProp(PropKind.CAMPFIRE, 7f, -4f)
+                addProp(PropKind.CAMPFIRE, -7f, 22f)
+                addProp(PropKind.CAMPFIRE, 7f, 22f)
+                addProp(PropKind.WAR_TENT, -16f, -2f, 1.1f, 90f)
+                addProp(PropKind.WAR_TENT, 16f, -2f, 1.1f, -90f)
+                addProp(PropKind.SHIELD_RACK, -11f, 12f, 1.05f, 45f)
+                addProp(PropKind.SHIELD_RACK, 11f, 12f, 1.05f, -45f)
+                addProp(PropKind.TREASURE_CHEST, 0f, 16f, 1.05f, 0f)
+                addProp(PropKind.PERSIAN_GATE, 0f, 46f, 1.35f, 0f)
+                for (i in 0 until 14) {
+                    val a = i * 0.45f + 0.15f
+                    addProp(PropKind.DEAD_TREE, cos(a) * 32f, sin(a) * 32f, 1.2f, i * 28f)
+                }
+                val scoutOffsets = listOf(
+                    -8f to -14f, 8f to -14f,
+                    -10f to 6f, 10f to 6f,
+                    -6f to 24f, 6f to 24f
+                )
                 for ((sx, sz) in scoutOffsets) {
                     enemies.add(
                         EnemyEntity(
                             id = nextEntityId++, kind = EnemyKind.DEMON_MINION, nameKey = "boss_arzhang",
                             isBoss = false, pos = Vec3(sx, terrainHeight(sx, sz), sz),
-                            hp = 110f, maxHp = 110f, scale = 0.95f, speed = 4.0f, attackRange = 2.2f, attackDamage = 14f
+                            hp = 120f, maxHp = 120f, scale = 0.96f, speed = 4.2f, attackRange = 2.2f, attackDamage = 14f
                         )
                     )
                 }
                 enemies.add(
                     EnemyEntity(
                         id = nextEntityId++, kind = EnemyKind.ARZHANG_DIV, nameKey = "boss_arzhang",
-                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 17f), 17f),
-                        hp = 480f, maxHp = 480f, scale = 1.38f, speed = 4.3f, attackRange = 3.2f, attackDamage = 26f
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 38f), 38f),
+                        hp = 720f, maxHp = 720f, scale = 1.44f, speed = 4.4f, attackRange = 3.3f, attackDamage = 26f
                     )
                 )
             }
             TrialId.KHAN_7_DIV_SEPID -> {
-                props.add(PropEntity(PropKind.FIRE_ALTAR, Vec3(-9f, terrainHeight(-9f, 4f), 4f), 1.2f, 25f))
-                props.add(PropEntity(PropKind.FIRE_ALTAR, Vec3(9f, terrainHeight(9f, 4f), 4f), 1.2f, -25f))
-                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(-12f, terrainHeight(-12f, 14f), 14f), 1.3f))
-                props.add(PropEntity(PropKind.ILLUSION_CRYSTAL, Vec3(12f, terrainHeight(12f, 14f), 14f), 1.3f))
-                for (i in 0 until 8) {
-                    val a = i * 0.78f + 0.2f
-                    val px = cos(a) * 20f
-                    val pz = sin(a) * 20f
-                    props.add(PropEntity(PropKind.STALAGMITE, Vec3(px, terrainHeight(px, pz), pz), 1.35f, i * 45f))
+                addProp(PropKind.FIRE_ALTAR, -12f, 8f, 1.25f, 25f)
+                addProp(PropKind.FIRE_ALTAR, 12f, 8f, 1.25f, -25f)
+                addProp(PropKind.BRAZIER_STAND, -10f, 30f, 1.25f)
+                addProp(PropKind.BRAZIER_STAND, 10f, 30f, 1.25f)
+                addProp(PropKind.STATUE_LION, -11f, 38f, 1.3f, 60f)
+                addProp(PropKind.STATUE_LION, 11f, 38f, 1.3f, -60f)
+                addProp(PropKind.TREASURE_CHEST, -15f, 2f, 1.05f, 55f)
+                addProp(PropKind.TREASURE_CHEST, 15f, 2f, 1.05f, -55f)
+                addProp(PropKind.ILLUSION_CRYSTAL, -18f, 22f, 1.4f)
+                addProp(PropKind.ILLUSION_CRYSTAL, 18f, 22f, 1.4f)
+                for (i in 0 until 16) {
+                    val a = i * 0.40f + 0.15f
+                    val r = 34f + (i % 2) * 10f
+                    addProp(PropKind.STALAGMITE, cos(a) * r, sin(a) * r, 1.45f, i * 45f)
+                }
+                val outerSentries = listOf(-8f to -4f, 8f to -4f)
+                for ((sx, sz) in outerSentries) {
+                    enemies.add(
+                        EnemyEntity(
+                            id = nextEntityId++, kind = EnemyKind.DEMON_MINION, nameKey = "boss_div_sepid",
+                            isBoss = false, pos = Vec3(sx, terrainHeight(sx, sz), sz),
+                            hp = 130f, maxHp = 130f, scale = 1.0f, speed = 4.4f, attackRange = 2.3f, attackDamage = 15f
+                        )
+                    )
                 }
                 enemies.add(
                     EnemyEntity(
                         id = nextEntityId++, kind = EnemyKind.DIV_E_SEPID, nameKey = "boss_div_sepid",
-                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 16f), 16f),
-                        hp = 680f, maxHp = 680f, scale = 1.65f, speed = 4.5f, attackRange = 3.6f, attackDamage = 30f
+                        isBoss = true, pos = Vec3(0f, terrainHeight(0f, 40f), 40f),
+                        hp = 960f, maxHp = 960f, scale = 1.72f, speed = 4.6f, attackRange = 3.8f, attackDamage = 30f
                     )
                 )
             }
@@ -550,10 +697,13 @@ class GameSimulation {
                 }
             }
 
-            // Olad capture at <= 15% HP
+            // Olad capture at <= 15% HP (his guards surrender when their champion falls)
             if (e.kind == EnemyKind.OLAD_CHAMPION && e.hp <= e.maxHp * 0.15f) {
-                e.hp = 0f
-                e.state = AiState.DEFEATED
+                for (other in enemies) {
+                    other.hp = 0f
+                    other.state = AiState.DEFEATED
+                }
+                trialCompleted = true
                 continue
             }
 
@@ -586,14 +736,17 @@ class GameSimulation {
                         val moveAng = e.yawDeg + flank * 35f
                         var nx = e.pos.x + Math3D.forwardX(moveAng) * e.speed * dt
                         var nz = e.pos.z + Math3D.forwardZ(moveAng) * e.speed * dt
-                        // Simple column obstacle avoidance
+                        // Simple obstacle avoidance around columns, boulders, walls, obelisks, statues & tents
                         for (p in props) {
-                            if (p.kind == PropKind.PERSEPOLIS_COLUMN || p.kind == PropKind.BOULDER) {
+                            if (p.kind == PropKind.PERSEPOLIS_COLUMN || p.kind == PropKind.BOULDER ||
+                                p.kind == PropKind.OBELISK || p.kind == PropKind.RUINED_WALL ||
+                                p.kind == PropKind.STATUE_LION || p.kind == PropKind.WAR_TENT
+                            ) {
                                 val dx = nx - p.pos.x
                                 val dz = nz - p.pos.z
                                 val d2 = dx * dx + dz * dz
-                                if (d2 < 2.2f && d2 > 0.01f) {
-                                    val push = (1.5f - sqrt(d2)) / sqrt(d2)
+                                if (d2 < 3.2f && d2 > 0.01f) {
+                                    val push = (1.8f - sqrt(d2)) / sqrt(d2)
                                     nx += dx * push * 0.6f
                                     nz += dz * push * 0.6f
                                 }
@@ -818,8 +971,19 @@ class GameSimulation {
                 showToast("toast_got_pierce_arrows")
                 onSfx?.invoke(SfxEvent.SPRING_HEAL)
             }
+            PickupKind.HEALTH_ELIXIR -> {
+                playerHp = (playerHp + playerMaxHp * 0.45f).coerceAtMost(playerMaxHp)
+                stamina = maxStamina
+                thirst = (thirst + 45f).coerceAtMost(100f)
+                showToast("toast_got_elixir")
+                onSfx?.invoke(SfxEvent.SPRING_HEAL)
+            }
         }
-        spawnBurst(pickup.pos.x, pickup.pos.y + 0.6f, pickup.pos.z, 1.0f, 0.85f, 0.25f, 14)
+        if (pickup.kind == PickupKind.HEALTH_ELIXIR) {
+            spawnBurst(pickup.pos.x, pickup.pos.y + 0.6f, pickup.pos.z, 0.96f, 0.28f, 0.35f, 16)
+        } else {
+            spawnBurst(pickup.pos.x, pickup.pos.y + 0.6f, pickup.pos.z, 1.0f, 0.85f, 0.25f, 14)
+        }
     }
 
     fun fireBow(powerShot: Boolean = false) {

@@ -318,6 +318,7 @@ fun InGameHudOverlay(
                             PickupKind.BOW -> "pickup_bow"
                             PickupKind.FIRE_ARROWS -> "pickup_fire_arrows"
                             PickupKind.PIERCE_ARROWS -> "pickup_pierce_arrows"
+                            PickupKind.HEALTH_ELIXIR -> "pickup_health_elixir"
                             null -> "pickup_shamshir"
                         }
                         Button(

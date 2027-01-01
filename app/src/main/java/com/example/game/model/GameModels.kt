@@ -17,7 +17,8 @@ enum class PickupKind {
     GORZ,
     BOW,
     FIRE_ARROWS,
-    PIERCE_ARROWS
+    PIERCE_ARROWS,
+    HEALTH_ELIXIR
 }
 
 enum class CameraMode {

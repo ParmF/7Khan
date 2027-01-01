@@ -18,6 +18,7 @@ import com.example.game.model.PickupKind
 import com.example.game.model.PlayerProgress
 import com.example.game.model.SaveData
 import com.example.game.model.SaveSerializer
+import com.example.game.model.StageId
 import com.example.game.model.TrialId
 import com.example.game.model.WeaponType
 import org.junit.Assert.assertEquals
@@ -247,6 +248,8 @@ class HaftKhanGameTests {
             progress = PlayerProgress(
                 highestUnlockedTrial = 5,
                 completedTrials = setOf(1, 2, 3, 4),
+                highestUnlockedStage = 31,
+                completedStages = (1..30).toSet(),
                 xp = 830,
                 skillPoints = 2,
                 strengthLevel = 3,
@@ -296,5 +299,49 @@ class HaftKhanGameTests {
         assertEquals("فوق‌العاده", Localization.presetLabel(GraphicsPreset.ULTRA, AppLanguage.FA))
         assertTrue(AppLanguage.FA.isRtl)
         assertFalse(AppLanguage.EN.isRtl)
+    }
+
+    @Test
+    fun seasonsHaveSevenDistinctPlayableLevelsEach() {
+        val all = StageId.allStages()
+        assertEquals(49, all.size)
+        assertEquals(1, all.first().globalIndex)
+        assertEquals(49, all.last().globalIndex)
+
+        val s1l1 = StageId(TrialId.KHAN_1_LION, 1)
+        val s1l7 = StageId(TrialId.KHAN_1_LION, 7)
+        assertEquals(StageId(TrialId.KHAN_1_LION, 2), s1l1.next())
+        assertEquals(StageId(TrialId.KHAN_2_DESERT, 1), s1l7.next())
+        assertEquals(null, StageId(TrialId.KHAN_7_DIV_SEPID, 7).next())
+
+        val sim = GameSimulation()
+        for (season in TrialId.entries) {
+            for (level in 1..TrialId.LEVELS_PER_SEASON) {
+                val stage = StageId(season, level)
+                assertTrue(Localization.stageTitle(stage, AppLanguage.EN).isNotBlank())
+                assertTrue(Localization.stageTitle(stage, AppLanguage.FA).isNotBlank())
+                assertTrue(Localization.stageObjective(stage, AppLanguage.EN).isNotBlank())
+
+                sim.startTrial(season, PlayerProgress(), level = level)
+                val hud = sim.buildHudSnapshot(60)
+                assertEquals(level, hud.level)
+                assertEquals(7, hud.levelCount)
+
+                if (season == TrialId.KHAN_2_DESERT) {
+                    assertTrue("Desert level $level should have an oasis spring", sim.props.any { it.kind == PropKind.OASIS_SPRING })
+                } else {
+                    assertTrue("Season $season level $level should spawn enemies", sim.enemies.isNotEmpty())
+                }
+            }
+        }
+
+        // Verify mid-level wave scaling (L1 has fewer enemies than L6, and L3+ has an elite boss)
+        sim.startTrial(TrialId.KHAN_1_LION, PlayerProgress(), level = 1)
+        val l1Count = sim.enemies.size
+        sim.startTrial(TrialId.KHAN_1_LION, PlayerProgress(), level = 6)
+        val l6Count = sim.enemies.size
+        assertTrue(l6Count > l1Count)
+        assertTrue(sim.enemies.any { it.isBoss })
+        assertTrue(sim.buildHudSnapshot(60).objectiveProgress.startsWith("0/"))
     }
 }

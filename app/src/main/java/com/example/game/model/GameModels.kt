@@ -61,7 +61,38 @@ enum class TrialId(val index: Int, val allowsRakhsh: Boolean, val xpReward: Int)
     KHAN_7_DIV_SEPID(7, allowsRakhsh = false, xpReward = 500);
 
     companion object {
+        const val LEVELS_PER_SEASON = 7
+        const val TOTAL_STAGES = 7 * LEVELS_PER_SEASON
+
         fun fromIndex(index: Int): TrialId = entries.firstOrNull { it.index == index } ?: KHAN_1_LION
+    }
+}
+
+data class StageId(
+    val season: TrialId,
+    val level: Int
+) {
+    val safeLevel: Int get() = level.coerceIn(1, TrialId.LEVELS_PER_SEASON)
+    val globalIndex: Int get() = (season.index - 1) * TrialId.LEVELS_PER_SEASON + safeLevel
+    val isBossLevel: Boolean get() = safeLevel == TrialId.LEVELS_PER_SEASON
+    val xpReward: Int
+        get() = if (isBossLevel) {
+            season.xpReward
+        } else {
+            ((season.xpReward * 0.42f) + safeLevel * 18f).toInt()
+        }
+
+    fun next(): StageId? = if (globalIndex >= TrialId.TOTAL_STAGES) null else fromGlobalIndex(globalIndex + 1)
+
+    companion object {
+        fun fromGlobalIndex(index: Int): StageId {
+            val clamped = index.coerceIn(1, TrialId.TOTAL_STAGES)
+            val seasonIdx = (clamped - 1) / TrialId.LEVELS_PER_SEASON + 1
+            val lvl = (clamped - 1) % TrialId.LEVELS_PER_SEASON + 1
+            return StageId(TrialId.fromIndex(seasonIdx), lvl)
+        }
+
+        fun allStages(): List<StageId> = (1..TrialId.TOTAL_STAGES).map { fromGlobalIndex(it) }
     }
 }
 
@@ -111,6 +142,8 @@ data class GameSettings(
 data class PlayerProgress(
     val highestUnlockedTrial: Int = 1,
     val completedTrials: Set<Int> = emptySet(),
+    val highestUnlockedStage: Int = (highestUnlockedTrial - 1) * TrialId.LEVELS_PER_SEASON + 1,
+    val completedStages: Set<Int> = emptySet(),
     val xp: Int = 0,
     val skillPoints: Int = 1,
     val strengthLevel: Int = 0,
@@ -125,6 +158,25 @@ data class PlayerProgress(
     fun meleeMultiplier(): Float = 1.0f + strengthLevel * 0.18f
     fun archeryMultiplier(): Float = 1.0f + archeryLevel * 0.20f
     fun damageReduction(): Float = equippedArmor.defenseBonus + enduranceLevel * 0.03f
+
+    fun isSeasonUnlocked(season: TrialId): Boolean {
+        val firstStage = StageId(season, 1).globalIndex
+        return firstStage <= highestUnlockedStage || season.index <= highestUnlockedTrial
+    }
+
+    fun isStageUnlocked(stage: StageId): Boolean {
+        return stage.globalIndex <= highestUnlockedStage
+    }
+
+    fun isStageCompleted(stage: StageId): Boolean {
+        return stage.globalIndex in completedStages || stage.season.index in completedTrials
+    }
+
+    fun seasonCompletedCount(season: TrialId): Int {
+        return (1..TrialId.LEVELS_PER_SEASON).count { lvl ->
+            isStageCompleted(StageId(season, lvl))
+        }
+    }
 }
 
 data class QualityProfile(
@@ -139,6 +191,8 @@ data class QualityProfile(
 
 data class HudSnapshot(
     val trial: TrialId = TrialId.KHAN_1_LION,
+    val level: Int = 1,
+    val levelCount: Int = TrialId.LEVELS_PER_SEASON,
     val playerHp: Float = 140f,
     val playerMaxHp: Float = 140f,
     val stamina: Float = 100f,

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +58,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +87,7 @@ import com.example.game.model.GraphicsPreset
 import com.example.game.model.HudButtonOffset
 import com.example.game.model.Localization
 import com.example.game.model.SkillBranch
+import com.example.game.model.StageId
 import com.example.game.model.TrialId
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.BurnishedGold
@@ -171,12 +177,14 @@ fun MainMenuScreen(
                         subtitle = Localization.gameSubtitle(lang)
                     )
                     Spacer(Modifier.height(10.dp))
+                    val totalCleared = StageId.allStages().count { state.progress.isStageCompleted(it) }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StatBadge("${Localization.text("xp_label", lang)}: ${Localization.localizeDigits("${state.progress.xp}", lang)}")
                         StatBadge("${Localization.text("skill_points", lang)}: ${Localization.localizeDigits("${state.progress.skillPoints}", lang)}")
+                        StatBadge(Localization.format("stages_progress_fmt", lang, totalCleared))
                     }
                 }
 
@@ -184,9 +192,10 @@ fun MainMenuScreen(
                     modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val hasProgress = state.progress.highestUnlockedTrial > 1 || state.progress.completedTrials.isNotEmpty()
+                    val hasProgress = state.progress.highestUnlockedStage > 1 || state.progress.completedStages.isNotEmpty() || state.progress.completedTrials.isNotEmpty()
+                    val resumeStage = StageId.fromGlobalIndex(state.progress.highestUnlockedStage)
                     val playLabel = if (hasProgress) {
-                        "${Localization.text("continue_trial", lang)} ${Localization.localizeDigits("${state.progress.highestUnlockedTrial}", lang)}"
+                        Localization.format("continue_stage_fmt", lang, resumeStage.season.index, resumeStage.safeLevel)
                     } else {
                         Localization.text("play_campaign", lang)
                     }
@@ -272,11 +281,18 @@ private fun PersianMenuButton(
 @Composable
 fun TrialSelectScreen(
     state: AppUiState,
-    onSelectTrial: (TrialId) -> Unit,
+    onSelectStage: (StageId) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
     val lang = state.settings.language
+    var selectedSeason by remember {
+        mutableStateOf(StageId.fromGlobalIndex(state.progress.highestUnlockedStage).season)
+    }
+    val seasonUnlocked = state.progress.isSeasonUnlocked(selectedSeason)
+    val seasonCleared = state.progress.seasonCompletedCount(selectedSeason)
+    val seasonInfo = Localization.trialText(selectedSeason, lang)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -284,45 +300,194 @@ fun TrialSelectScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp)
     ) {
-        TopScreenBar(title = Localization.text("trial_select", lang), onBack = onBack, backDesc = Localization.text("back", lang))
+        TopScreenBar(title = Localization.text("seasons_title", lang), onBack = onBack, backDesc = Localization.text("back", lang))
+        Spacer(Modifier.height(10.dp))
+
+        // Horizontal Season selector (7 Khans = 7 Seasons)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp).align(Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp)
+        ) {
+            items(TrialId.entries) { season ->
+                val unlocked = state.progress.isSeasonUnlocked(season)
+                val cleared = state.progress.seasonCompletedCount(season)
+                val allDone = cleared >= TrialId.LEVELS_PER_SEASON
+                val isSelected = season == selectedSeason
+                Card(
+                    modifier = Modifier
+                        .width(122.dp)
+                        .testTag("trial_card_${season.index}")
+                        .clickable { selectedSeason = season },
+                    colors = CardDefaults.cardColors(
+                        containerColor = when {
+                            isSelected -> LapisBlue
+                            unlocked -> StoneSurfaceElevated
+                            else -> StoneSurface.copy(alpha = 0.55f)
+                        }
+                    ),
+                    border = BorderStroke(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = when {
+                            isSelected -> BrightGold
+                            allDone -> TurquoiseGem
+                            unlocked -> BurnishedGold.copy(alpha = 0.55f)
+                            else -> Color.Gray.copy(alpha = 0.3f)
+                        }
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                Localization.format("season_fmt", lang, season.index),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) BrightGold else if (unlocked) ParchmentCream else Color.Gray
+                            )
+                            if (allDone) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = TurquoiseGem, modifier = Modifier.size(16.dp))
+                            } else if (!unlocked) {
+                                Icon(Icons.Default.Lock, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        Text(
+                            Localization.localizeDigits("$cleared/${TrialId.LEVELS_PER_SEASON}", lang),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (allDone) TurquoiseGem else BrightGold.copy(alpha = 0.9f)
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
+
+        // Selected Season summary banner
+        Card(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp).align(Alignment.CenterHorizontally),
+            colors = CardDefaults.cardColors(containerColor = LapisDeep.copy(alpha = 0.9f)),
+            border = BorderStroke(1.dp, if (seasonCleared >= TrialId.LEVELS_PER_SEASON) TurquoiseGem else BurnishedGold.copy(alpha = 0.65f))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(seasonInfo.title, style = MaterialTheme.typography.titleLarge, color = BrightGold)
+                    Text(
+                        if (seasonUnlocked) seasonInfo.subtitle else Localization.text("season_locked_hint", lang),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (seasonUnlocked) TurquoiseGem else Color.Gray
+                    )
+                }
+                StatBadge(Localization.format("season_progress_fmt", lang, seasonCleared))
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // 7 playable levels inside the selected Season
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 680.dp).align(Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).align(Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            items(TrialId.entries) { trial ->
-                val unlocked = trial.index <= state.progress.highestUnlockedTrial
-                val completed = trial.index in state.progress.completedTrials
-                val info = Localization.trialText(trial, lang)
+            items((1..TrialId.LEVELS_PER_SEASON).toList()) { level ->
+                val stage = StageId(selectedSeason, level)
+                val unlocked = state.progress.isStageUnlocked(stage)
+                val completed = state.progress.isStageCompleted(stage)
+                val isBoss = stage.isBossLevel
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("trial_card_${trial.index}")
-                        .clickable(enabled = unlocked) { onSelectTrial(trial) },
+                        .testTag("level_card_${selectedSeason.index}_$level")
+                        .clickable(enabled = unlocked) { onSelectStage(stage) },
                     colors = CardDefaults.cardColors(
-                        containerColor = if (unlocked) StoneSurfaceElevated else StoneSurface.copy(alpha = 0.55f)
+                        containerColor = when {
+                            isBoss && unlocked -> Color(0xFF341820)
+                            unlocked -> StoneSurfaceElevated
+                            else -> StoneSurface.copy(alpha = 0.52f)
+                        }
                     ),
-                    border = BorderStroke(1.dp, if (completed) TurquoiseGem else BurnishedGold.copy(alpha = if (unlocked) 0.7f else 0.25f))
+                    border = BorderStroke(
+                        width = if (isBoss) 1.5.dp else 1.dp,
+                        color = when {
+                            completed -> TurquoiseGem
+                            isBoss && unlocked -> CrimsonPomegranate
+                            unlocked -> BurnishedGold.copy(alpha = 0.65f)
+                            else -> Color.Gray.copy(alpha = 0.25f)
+                        }
+                    )
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(info.title, style = MaterialTheme.typography.titleLarge, color = if (unlocked) BrightGold else Color.Gray)
-                            Text(info.subtitle, style = MaterialTheme.typography.bodyMedium, color = TurquoiseGem)
-                            Spacer(Modifier.height(4.dp))
-                            Text(info.objective, style = MaterialTheme.typography.bodyMedium, color = ParchmentCream.copy(alpha = 0.85f))
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        completed -> TurquoiseGem.copy(alpha = 0.2f)
+                                        isBoss && unlocked -> CrimsonPomegranate.copy(alpha = 0.3f)
+                                        unlocked -> LapisBlue
+                                        else -> Color.DarkGray.copy(alpha = 0.45f)
+                                    }
+                                )
+                                .border(
+                                    1.5.dp,
+                                    when {
+                                        completed -> TurquoiseGem
+                                        isBoss -> BrightGold
+                                        unlocked -> BurnishedGold
+                                        else -> Color.Gray
+                                    },
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                Localization.format("level_badge_fmt", lang, level),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (unlocked) BrightGold else Color.Gray
+                            )
                         }
-                        Spacer(Modifier.width(12.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                Localization.stageTitle(stage, lang),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (unlocked) (if (isBoss) BrightGold else ParchmentCream) else Color.Gray
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                Localization.stageObjective(stage, lang),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (unlocked) ParchmentCream.copy(alpha = 0.8f) else Color.Gray.copy(alpha = 0.7f)
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                Localization.format("xp_reward_fmt", lang, stage.xpReward),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (unlocked) TurquoiseGem else Color.Gray
+                            )
+                        }
+
                         if (completed) {
                             Icon(Icons.Default.CheckCircle, contentDescription = Localization.text("completed", lang), tint = TurquoiseGem, modifier = Modifier.size(28.dp))
                         } else if (!unlocked) {
-                            Icon(Icons.Default.Lock, contentDescription = Localization.text("locked", lang), tint = Color.Gray, modifier = Modifier.size(26.dp))
+                            Icon(Icons.Default.Lock, contentDescription = Localization.text("locked", lang), tint = Color.Gray, modifier = Modifier.size(24.dp))
                         } else {
-                            Icon(Icons.Default.PlayArrow, contentDescription = Localization.text("begin_battle", lang), tint = BurnishedGold, modifier = Modifier.size(30.dp))
+                            Icon(Icons.Default.PlayArrow, contentDescription = Localization.text("begin_battle", lang), tint = if (isBoss) BrightGold else BurnishedGold, modifier = Modifier.size(30.dp))
                         }
                     }
                 }

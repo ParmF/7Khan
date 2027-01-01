@@ -36,7 +36,7 @@ fun HaftKhanApp(viewModel: GameViewModel) {
                 )
             GameScreen.TRIAL_SELECT -> TrialSelectScreen(
                 state = state,
-                onSelectTrial = viewModel::beginTrialIntro,
+                onSelectStage = viewModel::beginStageIntro,
                 onBack = { viewModel.navigateTo(GameScreen.MAIN_MENU) }
             )
             GameScreen.SKILL_ARMORY -> SkillArmoryScreen(

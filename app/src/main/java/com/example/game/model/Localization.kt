@@ -18,8 +18,8 @@ object Localization {
     }
 
     fun gameSubtitle(lang: AppLanguage): String = when (lang) {
-        AppLanguage.EN -> "The Seven Trials of Ferdowsi's Shahnameh"
-        AppLanguage.FA -> "سفر پهلوانی به مازندران برای نجات کیکاووس"
+        AppLanguage.EN -> "7 Seasons • 49 Trials of the Shahnameh"
+        AppLanguage.FA -> "۷ فصل • ۴۹ مرحله از شاهنامه فردوسی"
     }
 
     fun text(key: String, lang: AppLanguage): String = when (lang) {
@@ -56,6 +56,34 @@ object Localization {
     fun trialText(trial: TrialId, lang: AppLanguage): TrialText = when (lang) {
         AppLanguage.EN -> enTrials[trial]!!
         AppLanguage.FA -> faTrials[trial]!!
+    }
+
+    fun stageTitle(stage: StageId, lang: AppLanguage): String {
+        val level = stage.safeLevel
+        if (level == TrialId.LEVELS_PER_SEASON) {
+            return when (lang) {
+                AppLanguage.EN -> "Level 7: ${text("boss_finale", lang)} — ${trialText(stage.season, lang).title.substringAfter(": ")}"
+                AppLanguage.FA -> "مرحله ۷: ${text("boss_finale", lang)} — ${trialText(stage.season, lang).title.substringAfter(": ")}"
+            }
+        }
+        val nameKey = "s${stage.season.index}_l${level}_name"
+        val fallbackKey = "level_${level}_name"
+        val stageName = when (lang) {
+            AppLanguage.EN -> enMap[nameKey] ?: enMap[fallbackKey] ?: "Stage $level"
+            AppLanguage.FA -> faMap[nameKey] ?: faMap[fallbackKey] ?: "مرحله $level"
+        }
+        return format("level_title_fmt", lang, level, stageName)
+    }
+
+    fun stageObjective(stage: StageId, lang: AppLanguage): String {
+        if (stage.isBossLevel || stage.season == TrialId.KHAN_2_DESERT) {
+            return trialText(stage.season, lang).objective
+        }
+        return if (stage.safeLevel >= 5) {
+            text("obj_clear_elite", lang)
+        } else {
+            text("obj_clear_stage", lang)
+        }
     }
 
     fun enKeys(): Set<String> = enMap.keys
@@ -275,7 +303,72 @@ object Localization {
         "toast_got_fire_arrows" to "Equipped Fire Arrows (+14)!",
         "toast_got_pierce_arrows" to "Equipped Piercing Arrows (+14)!",
         "pickup_health_elixir" to "DRINK ELIXIR",
-        "toast_got_elixir" to "Health & Stamina Restored!"
+        "toast_got_elixir" to "Health & Stamina Restored!",
+        "seasons_title" to "SEASONS & LEVELS",
+        "season_fmt" to "Season %d",
+        "season_short_fmt" to "S%d • L%d",
+        "season_progress_fmt" to "%d/7 Cleared",
+        "stages_progress_fmt" to "%d/49 Levels",
+        "continue_stage_fmt" to "CONTINUE S%d • L%d",
+        "level_title_fmt" to "Level %d: %s",
+        "level_badge_fmt" to "L%d",
+        "xp_reward_fmt" to "+%d XP",
+        "boss_finale" to "Boss Finale",
+        "next_level" to "NEXT LEVEL",
+        "next_season" to "NEXT SEASON",
+        "obj_clear_stage" to "Defeat all vanguard enemies",
+        "obj_clear_elite" to "Eliminate the elite sanctum guards",
+        "toast_stage_clear" to "Level Conquered!",
+        "toast_season_clear" to "Season Complete! Next Khan Unlocked!",
+        "season_locked_hint" to "Complete the previous Season to unlock",
+        "level_1_name" to "Outer Approach",
+        "level_2_name" to "Scout Ambush",
+        "level_3_name" to "Warpath",
+        "level_4_name" to "Stronghold",
+        "level_5_name" to "Inner Gate",
+        "level_6_name" to "Sanctum Guard",
+        "s1_l1_name" to "Moonlit Edge",
+        "s1_l2_name" to "Reed Ambush",
+        "s1_l3_name" to "Hunter's Trail",
+        "s1_l4_name" to "Campfire Watch",
+        "s1_l5_name" to "Stalker's Crossing",
+        "s1_l6_name" to "Lion's Lair Gate",
+        "s2_l1_name" to "Scorched Border",
+        "s2_l2_name" to "Dry Gulch",
+        "s2_l3_name" to "Mirage Ridge",
+        "s2_l4_name" to "Sunlit Ruins",
+        "s2_l5_name" to "Sandstorm Pass",
+        "s2_l6_name" to "Hidden Trail",
+        "s3_l1_name" to "Ash Foothills",
+        "s3_l2_name" to "Ember Gorge",
+        "s3_l3_name" to "Scorched Pillars",
+        "s3_l4_name" to "Drake Cult Camp",
+        "s3_l5_name" to "Obsidian Bridge",
+        "s3_l6_name" to "Wyrm's Threshold",
+        "s4_l1_name" to "Singing Palms",
+        "s4_l2_name" to "Veiled Garden",
+        "s4_l3_name" to "Mirage Court",
+        "s4_l4_name" to "Shattered Pools",
+        "s4_l5_name" to "Phantom Hall",
+        "s4_l6_name" to "Witch's Sanctum",
+        "s5_l1_name" to "Border Watch",
+        "s5_l2_name" to "Iron Outpost",
+        "s5_l3_name" to "Banner Road",
+        "s5_l4_name" to "Olad's Garrison",
+        "s5_l5_name" to "Highland Arch",
+        "s5_l6_name" to "Champion's Yard",
+        "s6_l1_name" to "Gloom Woods",
+        "s6_l2_name" to "Horned Patrol",
+        "s6_l3_name" to "Cursed Altar",
+        "s6_l4_name" to "Demon Camp",
+        "s6_l5_name" to "Warlord's Gate",
+        "s6_l6_name" to "Iron Vanguard",
+        "s7_l1_name" to "Mouth of Darkness",
+        "s7_l2_name" to "Stalagmite Hall",
+        "s7_l3_name" to "Echoing Chasm",
+        "s7_l4_name" to "Brazier Corridor",
+        "s7_l5_name" to "White Shadow",
+        "s7_l6_name" to "Throne Antechamber"
     )
 
     private val faMap = mapOf(
@@ -388,6 +481,71 @@ object Localization {
         "toast_got_fire_arrows" to "تیر آتشین برداشته شد (+۱۴)!",
         "toast_got_pierce_arrows" to "تیر زره‌شکاف برداشته شد (+۱۴)!",
         "pickup_health_elixir" to "نوشیدن اکسیر",
-        "toast_got_elixir" to "جان و نیرو بازیابی شد!"
+        "toast_got_elixir" to "جان و نیرو بازیابی شد!",
+        "seasons_title" to "فصل‌ها و مراحل",
+        "season_fmt" to "فصل %d",
+        "season_short_fmt" to "ف%d • م%d",
+        "season_progress_fmt" to "%d/۷ پیروز",
+        "stages_progress_fmt" to "%d/۴۹ مرحله",
+        "continue_stage_fmt" to "ادامه ف%d • م%d",
+        "level_title_fmt" to "مرحله %d: %s",
+        "level_badge_fmt" to "م%d",
+        "xp_reward_fmt" to "+%d تجربه",
+        "boss_finale" to "نبرد پایانی",
+        "next_level" to "مرحله بعدی",
+        "next_season" to "فصل بعدی",
+        "obj_clear_stage" to "تمامی پیشقراولان دشمن را شکست دهید",
+        "obj_clear_elite" to "نگهبانان زبده پیش‌رو را از بین ببرید",
+        "toast_stage_clear" to "مرحله فتح شد!",
+        "toast_season_clear" to "فصل کامل شد! خان بعدی آزاد شد!",
+        "season_locked_hint" to "برای باز شدن، فصل قبلی را کامل کنید",
+        "level_1_name" to "ورودی بیرونی",
+        "level_2_name" to "کمین دیده‌بانان",
+        "level_3_name" to "مسیر نبرد",
+        "level_4_name" to "دژ دشمن",
+        "level_5_name" to "دروازه درونی",
+        "level_6_name" to "نگهبانان حرم",
+        "s1_l1_name" to "کرانه مهتابی",
+        "s1_l2_name" to "کمین نیزار",
+        "s1_l3_name" to "رد پای شکارچی",
+        "s1_l4_name" to "دیده‌بانی آتش",
+        "s1_l5_name" to "گذرگاه درنده",
+        "s1_l6_name" to "دروازه بیشه شیر",
+        "s2_l1_name" to "مرز شنزار",
+        "s2_l2_name" to "دره خشک",
+        "s2_l3_name" to "پشته سراب",
+        "s2_l4_name" to "ویرانه‌های آفتابی",
+        "s2_l5_name" to "گذرگاه توفان شن",
+        "s2_l6_name" to "راه پنهان چشمه",
+        "s3_l1_name" to "دامنه خاکستر",
+        "s3_l2_name" to "تنگه اخگر",
+        "s3_l3_name" to "ستون‌های سوخته",
+        "s3_l4_name" to "لشکرگاه آتش‌پرستان",
+        "s3_l5_name" to "پل سنگ سیاه",
+        "s3_l6_name" to "آستانه اژدها",
+        "s4_l1_name" to "نخلستان پرآوا",
+        "s4_l2_name" to "باغ فریب",
+        "s4_l3_name" to "تالار سراب",
+        "s4_l4_name" to "حوض‌های شکسته",
+        "s4_l5_name" to "دهلیز ارواح",
+        "s4_l6_name" to "حرم جادوگر",
+        "s5_l1_name" to "دیده‌بان مرز",
+        "s5_l2_name" to "پاسگاه آهنین",
+        "s5_l3_name" to "جاده پرچم‌ها",
+        "s5_l4_name" to "پادگان اولاد",
+        "s5_l5_name" to "طاق کوهستان",
+        "s5_l6_name" to "میدان پهلوان",
+        "s6_l1_name" to "جنگل تاریک",
+        "s6_l2_name" to "گشت شاخداران",
+        "s6_l3_name" to "آتشکده نفرین‌شده",
+        "s6_l4_name" to "اردوگاه دیوان",
+        "s6_l5_name" to "دروازه سردار دیو",
+        "s6_l6_name" to "پیشقراولان آهنین",
+        "s7_l1_name" to "دهانه تاریکی",
+        "s7_l2_name" to "تالار سنگ‌تیغ",
+        "s7_l3_name" to "ژرفای پژواک",
+        "s7_l4_name" to "راهروی آتشدان",
+        "s7_l5_name" to "سایه سپید",
+        "s7_l6_name" to "پیش‌تالار تخت"
     )
 }

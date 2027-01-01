@@ -22,6 +22,7 @@ import com.example.game.model.QualityProfile
 import com.example.game.model.SaveData
 import com.example.game.model.SaveRepository
 import com.example.game.model.SkillBranch
+import com.example.game.model.StageId
 import com.example.game.model.TrialId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,12 +34,15 @@ import kotlin.math.abs
 data class AppUiState(
     val screen: GameScreen = GameScreen.MAIN_MENU,
     val activeTrial: TrialId = TrialId.KHAN_1_LION,
+    val activeLevel: Int = 1,
     val progress: PlayerProgress = PlayerProgress(),
     val settings: GameSettings = GameSettings(),
     val detectedTier: GraphicsPreset = GraphicsPreset.HIGH,
     val qualityProfile: QualityProfile = GraphicsProfiler.resolveProfile(GraphicsPreset.AUTO, GraphicsPreset.HIGH),
     val hud: HudSnapshot = HudSnapshot()
-)
+) {
+    val activeStage: StageId get() = StageId(activeTrial, activeLevel)
+}
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -67,12 +71,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         val loaded = saveRepo.load(defaultLanguage = sysLang)
         val profile = GraphicsProfiler.resolveProfile(loaded.settings.graphicsPreset, detectedTier)
+        val startStage = StageId.fromGlobalIndex(loaded.progress.highestUnlockedStage)
         return AppUiState(
             progress = loaded.progress,
             settings = loaded.settings,
             detectedTier = detectedTier,
             qualityProfile = profile,
-            activeTrial = TrialId.fromIndex(loaded.progress.highestUnlockedTrial)
+            activeTrial = startStage.season,
+            activeLevel = startStage.safeLevel
         )
     }
 
@@ -89,21 +95,33 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startCampaignOrContinue() {
-        val trial = TrialId.fromIndex(_uiState.value.progress.highestUnlockedTrial)
-        beginTrialIntro(trial)
+        val stage = StageId.fromGlobalIndex(_uiState.value.progress.highestUnlockedStage)
+        beginStageIntro(stage)
     }
 
     fun beginTrialIntro(trial: TrialId) {
-        simulation.startTrial(trial, _uiState.value.progress)
+        beginStageIntro(StageId(trial, 1))
+    }
+
+    fun beginStageIntro(stage: StageId) {
+        val safeLevel = stage.safeLevel
+        simulation.startTrial(stage.season, _uiState.value.progress, level = safeLevel)
         _uiState.update {
             it.copy(
-                activeTrial = trial,
+                activeTrial = stage.season,
+                activeLevel = safeLevel,
                 screen = GameScreen.CINEMATIC_INTRO,
                 hud = simulation.buildHudSnapshot(60)
             )
         }
-        val text = Localization.trialText(trial, _uiState.value.settings.language).introVerse
-        audioEngine.speakNarration(text, _uiState.value.settings.language)
+        val lang = _uiState.value.settings.language
+        val title = Localization.stageTitle(stage, lang)
+        val verse = if (stage.safeLevel == 1 || stage.isBossLevel) {
+            "$title. ${Localization.trialText(stage.season, lang).introVerse}"
+        } else {
+            "$title. ${Localization.stageObjective(stage, lang)}"
+        }
+        audioEngine.speakNarration(verse, lang)
     }
 
     fun enterGameplayFromIntro() {
@@ -124,7 +142,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restartActiveTrial() {
-        beginTrialIntro(_uiState.value.activeTrial)
+        beginStageIntro(_uiState.value.activeStage)
     }
 
     fun onHudSnapshot(snapshot: HudSnapshot) {
@@ -138,17 +156,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        val trial = _uiState.value.activeTrial
+        val stage = _uiState.value.activeStage
+        val trial = stage.season
         _uiState.update { st ->
             val prev = st.progress
-            val firstClear = trial.index !in prev.completedTrials
-            val newXp = prev.xp + if (firstClear) trial.xpReward else trial.xpReward / 3
-            val bonusPoints = if (firstClear) 1 else 0
-            val nextUnlocked = (trial.index + 1).coerceAtMost(7).coerceAtLeast(prev.highestUnlockedTrial)
-            val babrUnlocked = prev.babrArmorUnlocked || trial.index >= 3
-            val divHelmUnlocked = prev.whiteDivHelmUnlocked || trial.index >= 7
+            val firstClearStage = stage.globalIndex !in prev.completedStages
+            val xpGain = if (firstClearStage) stage.xpReward else stage.xpReward / 3
+            val newXp = prev.xp + xpGain
+            val bonusPoints = if (firstClearStage && (stage.safeLevel == 3 || stage.isBossLevel)) 1 else 0
+            val nextUnlockedStage = (stage.globalIndex + 1).coerceAtMost(TrialId.TOTAL_STAGES)
+                .coerceAtLeast(prev.highestUnlockedStage)
+            val newCompletedStages = prev.completedStages + stage.globalIndex
+            val completedTrialNow = stage.isBossLevel
+            val newCompletedTrials = if (completedTrialNow) prev.completedTrials + trial.index else prev.completedTrials
+            val nextUnlockedTrial = StageId.fromGlobalIndex(nextUnlockedStage).season.index
+                .coerceAtLeast(prev.highestUnlockedTrial)
+            val babrUnlocked = prev.babrArmorUnlocked || (completedTrialNow && trial.index >= 3)
+            val divHelmUnlocked = prev.whiteDivHelmUnlocked || (completedTrialNow && trial.index >= 7)
             val nextArmor = when {
-                divHelmUnlocked && trial.index == 7 -> ArmorTier.DIV_E_SEPID_HELM
+                divHelmUnlocked && completedTrialNow && trial.index == 7 -> ArmorTier.DIV_E_SEPID_HELM
                 babrUnlocked && prev.equippedArmor == ArmorTier.CHAINMAIL -> ArmorTier.BABR_E_BAYAN
                 else -> prev.equippedArmor
             }
@@ -156,8 +182,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             st.copy(
                 screen = GameScreen.CINEMATIC_OUTRO,
                 progress = prev.copy(
-                    highestUnlockedTrial = nextUnlocked,
-                    completedTrials = prev.completedTrials + trial.index,
+                    highestUnlockedTrial = nextUnlockedTrial,
+                    completedTrials = newCompletedTrials,
+                    highestUnlockedStage = nextUnlockedStage,
+                    completedStages = newCompletedStages,
                     xp = newXp,
                     skillPoints = prev.skillPoints + bonusPoints,
                     babrArmorUnlocked = babrUnlocked,
@@ -167,17 +195,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         persist()
-        val outro = Localization.trialText(trial, _uiState.value.settings.language).outroVerse
-        audioEngine.speakNarration(outro, _uiState.value.settings.language)
+        val lang = _uiState.value.settings.language
+        val outro = if (stage.isBossLevel) {
+            Localization.trialText(trial, lang).outroVerse
+        } else {
+            "${Localization.stageTitle(stage, lang)} — ${Localization.text("toast_stage_clear", lang)}"
+        }
+        audioEngine.speakNarration(outro, lang)
     }
 
     fun proceedAfterOutro() {
         audioEngine.stopNarration()
-        val cur = _uiState.value.activeTrial
-        if (cur == TrialId.KHAN_7_DIV_SEPID) {
+        val nextStage = _uiState.value.activeStage.next()
+        if (nextStage == null) {
             _uiState.update { it.copy(screen = GameScreen.VICTORY_CREDITS) }
         } else {
-            beginTrialIntro(TrialId.fromIndex(cur.index + 1))
+            beginStageIntro(nextStage)
         }
     }
 

@@ -34,7 +34,9 @@ class GameSimulation {
 
     var currentTrial: TrialId = TrialId.KHAN_1_LION
         private set
-    var environment: TrialEnvironment = buildEnvironment(TrialId.KHAN_1_LION)
+    var currentLevel: Int = TrialId.LEVELS_PER_SEASON
+        private set
+    var environment: TrialEnvironment = buildEnvironment(TrialId.KHAN_1_LION, TrialId.LEVELS_PER_SEASON)
         private set
 
     // Player state
@@ -102,26 +104,28 @@ class GameSimulation {
     var onSfx: ((SfxEvent) -> Unit)? = null
 
     fun terrainHeight(x: Float, z: Float): Float {
+        val lvShift = (currentLevel - 1) * 0.55f
         return when (currentTrial) {
-            TrialId.KHAN_1_LION -> 0.15f * sin(x * 0.12f) * cos(z * 0.12f)
-            TrialId.KHAN_2_DESERT -> 0.85f * sin(x * 0.08f) + 0.55f * cos(z * 0.1f)
+            TrialId.KHAN_1_LION -> 0.15f * sin(x * 0.12f + lvShift) * cos(z * 0.12f)
+            TrialId.KHAN_2_DESERT -> 0.85f * sin(x * 0.08f + lvShift) + 0.55f * cos(z * 0.1f - lvShift * 0.5f)
             TrialId.KHAN_3_DRAGON -> {
                 val edge = (sqrt(x * x + z * z) - 56f).coerceAtLeast(0f)
-                0.28f * sin(x * 0.12f) + edge * 0.18f
+                0.28f * sin(x * 0.12f + lvShift) + edge * 0.18f
             }
-            TrialId.KHAN_4_SORCERESS -> 0.22f * cos(x * 0.12f) * sin(z * 0.12f)
-            TrialId.KHAN_5_OLAD -> 0.65f * sin(x * 0.08f) * cos(z * 0.08f) + 0.35f * cos(z * 0.05f)
-            TrialId.KHAN_6_ARZHANG -> 0.38f * sin(x * 0.11f + z * 0.07f)
+            TrialId.KHAN_4_SORCERESS -> 0.22f * cos(x * 0.12f + lvShift) * sin(z * 0.12f)
+            TrialId.KHAN_5_OLAD -> 0.65f * sin(x * 0.08f + lvShift) * cos(z * 0.08f) + 0.35f * cos(z * 0.05f)
+            TrialId.KHAN_6_ARZHANG -> 0.38f * sin(x * 0.11f + z * 0.07f + lvShift)
             TrialId.KHAN_7_DIV_SEPID -> {
                 val bowl = (sqrt(x * x + z * z) - 60f).coerceAtLeast(0f) * 0.24f
-                bowl + 0.20f * sin(x * 0.16f) * cos(z * 0.16f)
+                bowl + 0.20f * sin(x * 0.16f + lvShift) * cos(z * 0.16f)
             }
         }
     }
 
-    fun startTrial(trial: TrialId, progress: PlayerProgress) {
+    fun startTrial(trial: TrialId, progress: PlayerProgress, level: Int = TrialId.LEVELS_PER_SEASON) {
         currentTrial = trial
-        environment = buildEnvironment(trial)
+        currentLevel = level.coerceIn(1, TrialId.LEVELS_PER_SEASON)
+        environment = buildEnvironment(trial, currentLevel)
         meleeMult = progress.meleeMultiplier()
         archeryMult = progress.archeryMultiplier()
         damageReduction = progress.damageReduction()
@@ -168,10 +172,10 @@ class GameSimulation {
         projectiles.forEach { it.active = false }
         particles.forEach { it.active = false }
 
-        populateTrial(trial)
+        populateTrial(trial, currentLevel)
     }
 
-    private fun populateTrial(trial: TrialId) {
+    private fun populateTrial(trial: TrialId, level: Int) {
         fun addProp(kind: PropKind, x: Float, z: Float, scale: Float = 1f, yaw: Float = 0f) {
             props.add(PropEntity(kind = kind, pos = Vec3(x, terrainHeight(x, z), z), scale = scale, yawDeg = yaw))
         }
@@ -254,25 +258,30 @@ class GameSimulation {
             addProp(kind, px, pz, 1.15f + (i % 3) * 0.2f, i * 22.5f)
         }
 
+        // Level-seeded extra landmarks so every level inside a season feels distinct
+        if (level < TrialId.LEVELS_PER_SEASON) {
+            val side = if (level % 2 == 0) 1f else -1f
+            addProp(PropKind.OBELISK, side * (16f + level * 0.8f), -10f + level * 3.5f, 1.0f + level * 0.05f, level * 25f)
+            addProp(PropKind.RUINED_WALL, -side * 15f, -4f + level * 4.5f, 1.1f, side * 42f)
+            addProp(PropKind.BRAZIER_STAND, side * 6.5f, 4f + level * 2.5f, 1.05f)
+            addProp(PropKind.TREASURE_CHEST, -side * 8.5f, 10f + level * 2f, 1.0f, side * 30f)
+            addProp(PropKind.SHIELD_RACK, side * 12f, -20f + level * 2f, 1.0f, -side * 25f)
+            if (level >= 4) {
+                addProp(PropKind.STATUE_LION, -7f, 20f + level * 1.5f, 1.12f, 25f)
+                addProp(PropKind.STATUE_LION, 7f, 20f + level * 1.5f, 1.12f, -25f)
+            }
+        }
+
+        // Non-boss levels (1..6) for combat seasons use progressive vanguard waves + elite champions
+        if (level < TrialId.LEVELS_PER_SEASON && trial != TrialId.KHAN_2_DESERT) {
+            populateSeasonDecor(trial, ::addProp)
+            populateSkirmishWave(trial, level)
+            return
+        }
+
         when (trial) {
             TrialId.KHAN_1_LION -> {
-                addProp(PropKind.CAMPFIRE, -2.8f, -35f)
-                addProp(PropKind.WAR_TENT, -14f, -8f, 1.0f, 60f)
-                addProp(PropKind.TREASURE_CHEST, 12.5f, -8f, 1.05f, -30f)
-                addProp(PropKind.SHIELD_RACK, 13.5f, 6f, 1.0f, -65f)
-                for (i in 0 until 54) {
-                    val a = i * 0.72f
-                    val r = 12f + (i % 9) * 5.1f
-                    val rx = cos(a) * r
-                    val rz = sin(a) * r
-                    if (kotlin.math.abs(rx) > 5.5f || rz > -20f) {
-                        addProp(PropKind.REED_CLUSTER, rx, rz, 1.1f + (i % 3) * 0.18f)
-                    }
-                }
-                for (i in 0 until 10) {
-                    val a = i * 0.62f + 0.2f
-                    addProp(PropKind.DEAD_TREE, cos(a) * 28f, sin(a) * 28f, 1.05f + (i % 2) * 0.25f, i * 36f)
-                }
+                populateSeasonDecor(trial, ::addProp)
                 enemies.add(
                     EnemyEntity(
                         id = nextEntityId++, kind = EnemyKind.LION, nameKey = "boss_lion",
@@ -283,13 +292,12 @@ class GameSimulation {
             }
             TrialId.KHAN_2_DESERT -> {
                 for (i in 0 until 26) {
-                    val px = -46f + (i * 11.7f % 92f)
-                    val pz = -36f + ((i * 17.3f) % 86f)
+                    val px = -46f + (((i * 11.7f) + level * 7f) % 92f)
+                    val pz = -36f + (((i * 17.3f) + level * 5f) % 86f)
                     if (kotlin.math.abs(px) > 7f) {
-                        addProp(PropKind.BOULDER, px, pz, 1.25f + (i % 3) * 0.4f, i * 37f)
+                        addProp(PropKind.BOULDER, px, pz, 1.25f + (i % 3) * 0.4f, i * 37f + level * 15f)
                     }
                 }
-                // Desert ruin waypoint halfway across the dunes
                 addProp(PropKind.RUINED_WALL, -7f, 6f, 1.15f, 15f)
                 addProp(PropKind.RUINED_WALL, 7f, 6f, 1.15f, -15f)
                 addProp(PropKind.DEAD_TREE, -16f, -10f, 1.2f, 20f)
@@ -298,7 +306,8 @@ class GameSimulation {
                 addProp(PropKind.OBELISK, -18f, 26f, 1.15f, 0f)
                 addProp(PropKind.OBELISK, 18f, 26f, 1.15f, 0f)
 
-                val sx = 4f; val sz = 52f
+                val sx = if (level == TrialId.LEVELS_PER_SEASON) 4f else ((level - 4) * 5.5f)
+                val sz = if (level == TrialId.LEVELS_PER_SEASON) 52f else (34f + level * 2.8f)
                 addProp(PropKind.OASIS_SPRING, sx, sz, 3.2f)
                 addProp(PropKind.PERSIAN_GATE, sx, sz + 7f, 1.25f, 0f)
                 addProp(PropKind.STATUE_LION, sx - 5.5f, sz - 2f, 1.1f, 35f)
@@ -309,24 +318,26 @@ class GameSimulation {
                 addProp(PropKind.PALM_TREE, sx + 4.4f, sz + 2.5f, 1.1f)
                 addProp(PropKind.PALM_TREE, sx - 8.0f, sz + 0.5f, 0.95f)
                 addProp(PropKind.PALM_TREE, sx + 8.0f, sz + 0.5f, 0.95f)
+
+                // Mid/late desert levels add raider patrols near the oasis approach
+                if (level in 3..6) {
+                    val raiders = level - 1
+                    for (r in 0 until raiders) {
+                        val rx = (if (r % 2 == 0) -1f else 1f) * (5f + (r / 2) * 4.5f)
+                        val rz = -4f + r * 6.5f
+                        enemies.add(
+                            EnemyEntity(
+                                id = nextEntityId++, kind = EnemyKind.DEMON_MINION, nameKey = "boss_olad",
+                                isBoss = false, pos = Vec3(rx, terrainHeight(rx, rz), rz),
+                                hp = 80f + level * 14f, maxHp = 80f + level * 14f,
+                                scale = 0.95f, speed = 4.2f, attackRange = 2.2f, attackDamage = 10f + level * 1.6f
+                            )
+                        )
+                    }
+                }
             }
             TrialId.KHAN_3_DRAGON -> {
-                for (i in 0 until 18) {
-                    val a = i * 0.36f + 0.2f
-                    val r = 26f + (i % 3) * 9f
-                    addProp(PropKind.STALAGMITE, cos(a) * r, sin(a) * r, 1.2f + (i % 2) * 0.35f, i * 40f)
-                }
-                for (i in 0 until 8) {
-                    val s = if (i % 2 == 0) -1f else 1f
-                    addProp(PropKind.DEAD_TREE, s * (16f + i * 2f), -18f + i * 8f, 1.2f, i * 45f)
-                }
-                addProp(PropKind.STATUE_LION, -12f, 24f, 1.2f, 90f)
-                addProp(PropKind.STATUE_LION, 12f, 24f, 1.2f, -90f)
-                addProp(PropKind.BRAZIER_STAND, -9f, 30f, 1.25f)
-                addProp(PropKind.BRAZIER_STAND, 9f, 30f, 1.25f)
-                addProp(PropKind.TREASURE_CHEST, -14f, 4f, 1.0f, 45f)
-
-                // Vanguard drake cultists guarding the canyon pass
+                populateSeasonDecor(trial, ::addProp)
                 val guards = listOf(-8f to -2f, 8f to -2f)
                 for ((gx, gz) in guards) {
                     enemies.add(
@@ -346,17 +357,7 @@ class GameSimulation {
                 )
             }
             TrialId.KHAN_4_SORCERESS -> {
-                addProp(PropKind.OASIS_SPRING, 0f, 18f, 3.0f)
-                addProp(PropKind.AMPHORA, -3.2f, 16.5f, 1.05f)
-                addProp(PropKind.AMPHORA, 3.2f, 16.5f, 1.05f)
-                addProp(PropKind.WAR_TENT, -14f, 20f, 1.1f, 75f)
-                addProp(PropKind.WAR_TENT, 14f, 20f, 1.1f, -75f)
-                addProp(PropKind.TREASURE_CHEST, -11f, 25f, 1.0f, 25f)
-                addProp(PropKind.TREASURE_CHEST, 11f, 25f, 1.0f, -25f)
-                for (i in 0 until 12) {
-                    val a = (i / 12f) * 6.28318f
-                    addProp(PropKind.PALM_TREE, cos(a) * 18f, 18f + sin(a) * 16f, 0.95f + (i % 3) * 0.15f)
-                }
+                populateSeasonDecor(trial, ::addProp)
                 // Keep exactly 3 Illusion Crystals spread across the wider oasis garden
                 addProp(PropKind.ILLUSION_CRYSTAL, -18f, 8f, 1.15f)
                 addProp(PropKind.ILLUSION_CRYSTAL, 18f, 8f, 1.15f)
@@ -382,19 +383,7 @@ class GameSimulation {
                 )
             }
             TrialId.KHAN_5_OLAD -> {
-                for (i in 0 until 18) {
-                    val a = i * 0.36f
-                    val r = 24f + (i % 2) * 12f
-                    addProp(PropKind.PALM_TREE, cos(a) * r, sin(a) * r, 0.95f + (i % 3) * 0.14f)
-                }
-                addProp(PropKind.WAR_TENT, -16f, 22f, 1.05f, 80f)
-                addProp(PropKind.WAR_TENT, 16f, 22f, 1.05f, -80f)
-                addProp(PropKind.SHIELD_RACK, -10f, 28f, 1.05f, 25f)
-                addProp(PropKind.SHIELD_RACK, 10f, 28f, 1.05f, -25f)
-                addProp(PropKind.PERSIAN_GATE, 0f, 44f, 1.3f, 0f)
-                addProp(PropKind.STATUE_LION, -7f, 42f, 1.15f, 0f)
-                addProp(PropKind.STATUE_LION, 7f, 42f, 1.15f, 0f)
-
+                populateSeasonDecor(trial, ::addProp)
                 val escorts = listOf(-9f to -8f, 9f to -8f, 0f to 10f)
                 for ((ex, ez) in escorts) {
                     enemies.add(
@@ -414,20 +403,7 @@ class GameSimulation {
                 )
             }
             TrialId.KHAN_6_ARZHANG -> {
-                addProp(PropKind.CAMPFIRE, -7f, -4f)
-                addProp(PropKind.CAMPFIRE, 7f, -4f)
-                addProp(PropKind.CAMPFIRE, -7f, 22f)
-                addProp(PropKind.CAMPFIRE, 7f, 22f)
-                addProp(PropKind.WAR_TENT, -16f, -2f, 1.1f, 90f)
-                addProp(PropKind.WAR_TENT, 16f, -2f, 1.1f, -90f)
-                addProp(PropKind.SHIELD_RACK, -11f, 12f, 1.05f, 45f)
-                addProp(PropKind.SHIELD_RACK, 11f, 12f, 1.05f, -45f)
-                addProp(PropKind.TREASURE_CHEST, 0f, 16f, 1.05f, 0f)
-                addProp(PropKind.PERSIAN_GATE, 0f, 46f, 1.35f, 0f)
-                for (i in 0 until 14) {
-                    val a = i * 0.45f + 0.15f
-                    addProp(PropKind.DEAD_TREE, cos(a) * 32f, sin(a) * 32f, 1.2f, i * 28f)
-                }
+                populateSeasonDecor(trial, ::addProp)
                 val scoutOffsets = listOf(
                     -8f to -14f, 8f to -14f,
                     -10f to 6f, 10f to 6f,
@@ -451,21 +427,7 @@ class GameSimulation {
                 )
             }
             TrialId.KHAN_7_DIV_SEPID -> {
-                addProp(PropKind.FIRE_ALTAR, -12f, 8f, 1.25f, 25f)
-                addProp(PropKind.FIRE_ALTAR, 12f, 8f, 1.25f, -25f)
-                addProp(PropKind.BRAZIER_STAND, -10f, 30f, 1.25f)
-                addProp(PropKind.BRAZIER_STAND, 10f, 30f, 1.25f)
-                addProp(PropKind.STATUE_LION, -11f, 38f, 1.3f, 60f)
-                addProp(PropKind.STATUE_LION, 11f, 38f, 1.3f, -60f)
-                addProp(PropKind.TREASURE_CHEST, -15f, 2f, 1.05f, 55f)
-                addProp(PropKind.TREASURE_CHEST, 15f, 2f, 1.05f, -55f)
-                addProp(PropKind.ILLUSION_CRYSTAL, -18f, 22f, 1.4f)
-                addProp(PropKind.ILLUSION_CRYSTAL, 18f, 22f, 1.4f)
-                for (i in 0 until 16) {
-                    val a = i * 0.40f + 0.15f
-                    val r = 34f + (i % 2) * 10f
-                    addProp(PropKind.STALAGMITE, cos(a) * r, sin(a) * r, 1.45f, i * 45f)
-                }
+                populateSeasonDecor(trial, ::addProp)
                 val outerSentries = listOf(-8f to -4f, 8f to -4f)
                 for ((sx, sz) in outerSentries) {
                     enemies.add(
@@ -484,6 +446,182 @@ class GameSimulation {
                     )
                 )
             }
+        }
+    }
+
+    private fun populateSeasonDecor(
+        trial: TrialId,
+        addProp: (PropKind, Float, Float, Float, Float) -> Unit
+    ) {
+        when (trial) {
+            TrialId.KHAN_1_LION -> {
+                addProp(PropKind.CAMPFIRE, -2.8f, -35f, 1f, 0f)
+                addProp(PropKind.WAR_TENT, -14f, -8f, 1.0f, 60f)
+                addProp(PropKind.TREASURE_CHEST, 12.5f, -8f, 1.05f, -30f)
+                addProp(PropKind.SHIELD_RACK, 13.5f, 6f, 1.0f, -65f)
+                for (i in 0 until 54) {
+                    val a = i * 0.72f
+                    val r = 12f + (i % 9) * 5.1f
+                    val rx = cos(a) * r
+                    val rz = sin(a) * r
+                    if (kotlin.math.abs(rx) > 5.5f || rz > -20f) {
+                        addProp(PropKind.REED_CLUSTER, rx, rz, 1.1f + (i % 3) * 0.18f, 0f)
+                    }
+                }
+                for (i in 0 until 10) {
+                    val a = i * 0.62f + 0.2f
+                    addProp(PropKind.DEAD_TREE, cos(a) * 28f, sin(a) * 28f, 1.05f + (i % 2) * 0.25f, i * 36f)
+                }
+            }
+            TrialId.KHAN_2_DESERT -> {}
+            TrialId.KHAN_3_DRAGON -> {
+                for (i in 0 until 18) {
+                    val a = i * 0.36f + 0.2f
+                    val r = 26f + (i % 3) * 9f
+                    addProp(PropKind.STALAGMITE, cos(a) * r, sin(a) * r, 1.2f + (i % 2) * 0.35f, i * 40f)
+                }
+                for (i in 0 until 8) {
+                    val s = if (i % 2 == 0) -1f else 1f
+                    addProp(PropKind.DEAD_TREE, s * (16f + i * 2f), -18f + i * 8f, 1.2f, i * 45f)
+                }
+                addProp(PropKind.STATUE_LION, -12f, 24f, 1.2f, 90f)
+                addProp(PropKind.STATUE_LION, 12f, 24f, 1.2f, -90f)
+                addProp(PropKind.BRAZIER_STAND, -9f, 30f, 1.25f, 0f)
+                addProp(PropKind.BRAZIER_STAND, 9f, 30f, 1.25f, 0f)
+                addProp(PropKind.TREASURE_CHEST, -14f, 4f, 1.0f, 45f)
+            }
+            TrialId.KHAN_4_SORCERESS -> {
+                addProp(PropKind.OASIS_SPRING, 0f, 18f, 3.0f, 0f)
+                addProp(PropKind.AMPHORA, -3.2f, 16.5f, 1.05f, 0f)
+                addProp(PropKind.AMPHORA, 3.2f, 16.5f, 1.05f, 0f)
+                addProp(PropKind.WAR_TENT, -14f, 20f, 1.1f, 75f)
+                addProp(PropKind.WAR_TENT, 14f, 20f, 1.1f, -75f)
+                addProp(PropKind.TREASURE_CHEST, -11f, 25f, 1.0f, 25f)
+                addProp(PropKind.TREASURE_CHEST, 11f, 25f, 1.0f, -25f)
+                for (i in 0 until 12) {
+                    val a = (i / 12f) * 6.28318f
+                    addProp(PropKind.PALM_TREE, cos(a) * 18f, 18f + sin(a) * 16f, 0.95f + (i % 3) * 0.15f, 0f)
+                }
+            }
+            TrialId.KHAN_5_OLAD -> {
+                for (i in 0 until 18) {
+                    val a = i * 0.36f
+                    val r = 24f + (i % 2) * 12f
+                    addProp(PropKind.PALM_TREE, cos(a) * r, sin(a) * r, 0.95f + (i % 3) * 0.14f, 0f)
+                }
+                addProp(PropKind.WAR_TENT, -16f, 22f, 1.05f, 80f)
+                addProp(PropKind.WAR_TENT, 16f, 22f, 1.05f, -80f)
+                addProp(PropKind.SHIELD_RACK, -10f, 28f, 1.05f, 25f)
+                addProp(PropKind.SHIELD_RACK, 10f, 28f, 1.05f, -25f)
+                addProp(PropKind.PERSIAN_GATE, 0f, 44f, 1.3f, 0f)
+                addProp(PropKind.STATUE_LION, -7f, 42f, 1.15f, 0f)
+                addProp(PropKind.STATUE_LION, 7f, 42f, 1.15f, 0f)
+            }
+            TrialId.KHAN_6_ARZHANG -> {
+                addProp(PropKind.CAMPFIRE, -7f, -4f, 1f, 0f)
+                addProp(PropKind.CAMPFIRE, 7f, -4f, 1f, 0f)
+                addProp(PropKind.CAMPFIRE, -7f, 22f, 1f, 0f)
+                addProp(PropKind.CAMPFIRE, 7f, 22f, 1f, 0f)
+                addProp(PropKind.WAR_TENT, -16f, -2f, 1.1f, 90f)
+                addProp(PropKind.WAR_TENT, 16f, -2f, 1.1f, -90f)
+                addProp(PropKind.SHIELD_RACK, -11f, 12f, 1.05f, 45f)
+                addProp(PropKind.SHIELD_RACK, 11f, 12f, 1.05f, -45f)
+                addProp(PropKind.TREASURE_CHEST, 0f, 16f, 1.05f, 0f)
+                addProp(PropKind.PERSIAN_GATE, 0f, 46f, 1.35f, 0f)
+                for (i in 0 until 14) {
+                    val a = i * 0.45f + 0.15f
+                    addProp(PropKind.DEAD_TREE, cos(a) * 32f, sin(a) * 32f, 1.2f, i * 28f)
+                }
+            }
+            TrialId.KHAN_7_DIV_SEPID -> {
+                addProp(PropKind.FIRE_ALTAR, -12f, 8f, 1.25f, 25f)
+                addProp(PropKind.FIRE_ALTAR, 12f, 8f, 1.25f, -25f)
+                addProp(PropKind.BRAZIER_STAND, -10f, 30f, 1.25f, 0f)
+                addProp(PropKind.BRAZIER_STAND, 10f, 30f, 1.25f, 0f)
+                addProp(PropKind.STATUE_LION, -11f, 38f, 1.3f, 60f)
+                addProp(PropKind.STATUE_LION, 11f, 38f, 1.3f, -60f)
+                addProp(PropKind.TREASURE_CHEST, -15f, 2f, 1.05f, 55f)
+                addProp(PropKind.TREASURE_CHEST, 15f, 2f, 1.05f, -55f)
+                addProp(PropKind.ILLUSION_CRYSTAL, -18f, 22f, 1.4f, 0f)
+                addProp(PropKind.ILLUSION_CRYSTAL, 18f, 22f, 1.4f, 0f)
+                for (i in 0 until 16) {
+                    val a = i * 0.40f + 0.15f
+                    val r = 34f + (i % 2) * 10f
+                    addProp(PropKind.STALAGMITE, cos(a) * r, sin(a) * r, 1.45f, i * 45f)
+                }
+            }
+        }
+    }
+
+    private fun populateSkirmishWave(trial: TrialId, level: Int) {
+        val seasonIdx = trial.index
+        val hpMult = 0.72f + (level - 1) * 0.12f + (seasonIdx - 1) * 0.10f
+        val dmgMult = 0.75f + (level - 1) * 0.08f + (seasonIdx - 1) * 0.07f
+        val nameKey = when (trial) {
+            TrialId.KHAN_1_LION -> "boss_lion"
+            TrialId.KHAN_2_DESERT -> "boss_olad"
+            TrialId.KHAN_3_DRAGON -> "boss_dragon"
+            TrialId.KHAN_4_SORCERESS -> "boss_jadu"
+            TrialId.KHAN_5_OLAD -> "boss_olad"
+            TrialId.KHAN_6_ARZHANG -> "boss_arzhang"
+            TrialId.KHAN_7_DIV_SEPID -> "boss_div_sepid"
+        }
+
+        val regularCount = (1 + level).coerceIn(2, 6)
+        for (i in 0 until regularCount) {
+            val side = if (i % 2 == 0) -1f else 1f
+            val row = i / 2
+            val ex = side * (4.5f + (row % 2) * 4.5f)
+            val ez = -10f + row * 12.5f + (if (level % 2 == 0) 2.5f else 0f)
+            val kind = if (trial == TrialId.KHAN_1_LION && i == regularCount - 1 && level <= 2) {
+                EnemyKind.LION
+            } else {
+                EnemyKind.DEMON_MINION
+            }
+            val hp = (if (kind == EnemyKind.LION) 140f else 95f) * hpMult
+            enemies.add(
+                EnemyEntity(
+                    id = nextEntityId++,
+                    kind = kind,
+                    nameKey = nameKey,
+                    isBoss = false,
+                    pos = Vec3(ex, terrainHeight(ex, ez), ez),
+                    hp = hp,
+                    maxHp = hp,
+                    scale = if (kind == EnemyKind.LION) 0.96f else (0.90f + level * 0.02f),
+                    speed = 4.1f + level * 0.14f,
+                    attackRange = if (kind == EnemyKind.LION) 2.4f else 2.25f,
+                    attackDamage = 11f * dmgMult
+                )
+            )
+        }
+
+        // Levels 3..6 culminate with a towering elite champion guarding the northern sanctum
+        if (level >= 3) {
+            val eliteKind = when (trial) {
+                TrialId.KHAN_1_LION -> EnemyKind.LION
+                TrialId.KHAN_5_OLAD -> EnemyKind.OLAD_CHAMPION
+                TrialId.KHAN_6_ARZHANG -> EnemyKind.ARZHANG_DIV
+                TrialId.KHAN_7_DIV_SEPID -> EnemyKind.ARZHANG_DIV
+                else -> EnemyKind.DEMON_MINION
+            }
+            val eliteHp = 230f * hpMult * (if (level >= 5) 1.25f else 1.0f)
+            val eliteZ = 24f + level * 2f
+            enemies.add(
+                EnemyEntity(
+                    id = nextEntityId++,
+                    kind = eliteKind,
+                    nameKey = nameKey,
+                    isBoss = true,
+                    pos = Vec3(0f, terrainHeight(0f, eliteZ), eliteZ),
+                    hp = eliteHp,
+                    maxHp = eliteHp,
+                    scale = 1.20f + (level - 3) * 0.05f,
+                    speed = 4.4f + level * 0.12f,
+                    attackRange = 2.85f,
+                    attackDamage = 16.5f * dmgMult
+                )
+            )
         }
     }
 
@@ -630,8 +768,8 @@ class GameSimulation {
 
     private fun updateRamAndDesert(dt: Float) {
         if (currentTrial != TrialId.KHAN_2_DESERT) return
-        heat = (heat + dt * 2.2f).coerceAtMost(100f)
-        thirst = (thirst - dt * 2.6f).coerceAtLeast(0f)
+        heat = (heat + dt * (1.7f + currentLevel * 0.16f)).coerceAtMost(100f)
+        thirst = (thirst - dt * (1.6f + currentLevel * 0.18f)).coerceAtLeast(0f)
         if (thirst <= 0f) {
             playerHp = (playerHp - dt * 5.5f).coerceAtLeast(0f)
         }
@@ -1256,20 +1394,26 @@ class GameSimulation {
         val relBearing = Math3D.normalizeAngleDeg(bearingToTarget - cameraYawDeg)
         val distMeters = playerPos.distXZ(objectiveTarget).toInt()
 
-        val progressStr = when (currentTrial) {
-            TrialId.KHAN_4_SORCERESS -> {
+        val progressStr = when {
+            currentLevel < TrialId.LEVELS_PER_SEASON && currentTrial != TrialId.KHAN_2_DESERT -> {
+                val alive = enemies.count { it.state != AiState.DEFEATED }
+                "${enemies.size - alive}/${enemies.size}"
+            }
+            currentTrial == TrialId.KHAN_4_SORCERESS -> {
                 val broken = props.count { !it.active && it.kind == PropKind.ILLUSION_CRYSTAL }
                 val total = props.count { it.kind == PropKind.ILLUSION_CRYSTAL }
                 "$broken/$total"
             }
-            TrialId.KHAN_6_ARZHANG -> {
+            currentTrial == TrialId.KHAN_6_ARZHANG -> {
                 val alive = enemies.count { it.state != AiState.DEFEATED }
                 "${enemies.size - alive}/${enemies.size}"
             }
             else -> ""
         }
 
-        val objKey = when (currentTrial) {
+        val objKey = if (currentLevel < TrialId.LEVELS_PER_SEASON && currentTrial != TrialId.KHAN_2_DESERT) {
+            if (currentLevel >= 5) "obj_clear_elite" else "obj_clear_stage"
+        } else when (currentTrial) {
             TrialId.KHAN_1_LION -> "obj_1"
             TrialId.KHAN_2_DESERT -> "obj_2"
             TrialId.KHAN_3_DRAGON -> "obj_3"
@@ -1281,6 +1425,8 @@ class GameSimulation {
 
         return HudSnapshot(
             trial = currentTrial,
+            level = currentLevel,
+            levelCount = TrialId.LEVELS_PER_SEASON,
             playerHp = playerHp,
             playerMaxHp = playerMaxHp,
             stamina = stamina,
@@ -1314,76 +1460,86 @@ class GameSimulation {
         )
     }
 
-    private fun buildEnvironment(trial: TrialId): TrialEnvironment = when (trial) {
-        TrialId.KHAN_1_LION -> TrialEnvironment(
-            trial = trial,
-            skyTop = Triple(0.04f, 0.09f, 0.22f),
-            skyBottom = Triple(0.10f, 0.19f, 0.35f),
-            fogColor = Triple(0.08f, 0.14f, 0.25f),
-            fogDensity = 0.022f,
-            lightDir = Vec3(0.4f, 0.85f, 0.3f),
-            lightColor = Triple(0.68f, 0.78f, 0.98f),
-            ambientColor = Triple(0.24f, 0.28f, 0.42f)
-        )
-        TrialId.KHAN_2_DESERT -> TrialEnvironment(
-            trial = trial,
-            skyTop = Triple(0.18f, 0.46f, 0.82f),
-            skyBottom = Triple(0.95f, 0.78f, 0.48f),
-            fogColor = Triple(0.86f, 0.72f, 0.48f),
-            fogDensity = 0.020f,
-            lightDir = Vec3(0.6f, 0.92f, 0.25f),
-            lightColor = Triple(1.0f, 0.92f, 0.74f),
-            ambientColor = Triple(0.45f, 0.38f, 0.28f)
-        )
-        TrialId.KHAN_3_DRAGON -> TrialEnvironment(
-            trial = trial,
-            skyTop = Triple(0.14f, 0.06f, 0.08f),
-            skyBottom = Triple(0.48f, 0.20f, 0.12f),
-            fogColor = Triple(0.32f, 0.16f, 0.12f),
-            fogDensity = 0.024f,
-            lightDir = Vec3(-0.4f, 0.75f, 0.5f),
-            lightColor = Triple(1.0f, 0.64f, 0.42f),
-            ambientColor = Triple(0.36f, 0.22f, 0.18f)
-        )
-        TrialId.KHAN_4_SORCERESS -> TrialEnvironment(
-            trial = trial,
-            skyTop = Triple(0.10f, 0.18f, 0.42f),
-            skyBottom = Triple(0.16f, 0.56f, 0.54f),
-            fogColor = Triple(0.16f, 0.36f, 0.42f),
-            fogDensity = 0.020f,
-            lightDir = Vec3(0.3f, 0.88f, -0.3f),
-            lightColor = Triple(0.82f, 0.96f, 0.92f),
-            ambientColor = Triple(0.28f, 0.36f, 0.40f)
-        )
-        TrialId.KHAN_5_OLAD -> TrialEnvironment(
-            trial = trial,
-            skyTop = Triple(0.14f, 0.34f, 0.62f),
-            skyBottom = Triple(0.58f, 0.72f, 0.80f),
-            fogColor = Triple(0.44f, 0.54f, 0.62f),
-            fogDensity = 0.017f,
-            lightDir = Vec3(0.5f, 0.85f, 0.4f),
-            lightColor = Triple(0.98f, 0.94f, 0.86f),
-            ambientColor = Triple(0.36f, 0.38f, 0.42f)
-        )
-        TrialId.KHAN_6_ARZHANG -> TrialEnvironment(
-            trial = trial,
-            skyTop = Triple(0.06f, 0.12f, 0.14f),
-            skyBottom = Triple(0.20f, 0.26f, 0.22f),
-            fogColor = Triple(0.14f, 0.19f, 0.18f),
-            fogDensity = 0.028f,
-            lightDir = Vec3(-0.3f, 0.70f, 0.6f),
-            lightColor = Triple(0.75f, 0.84f, 0.74f),
-            ambientColor = Triple(0.24f, 0.28f, 0.26f)
-        )
-        TrialId.KHAN_7_DIV_SEPID -> TrialEnvironment(
-            trial = trial,
-            skyTop = Triple(0.03f, 0.04f, 0.07f),
-            skyBottom = Triple(0.09f, 0.10f, 0.16f),
-            fogColor = Triple(0.06f, 0.07f, 0.12f),
-            fogDensity = 0.030f,
-            lightDir = Vec3(0.2f, 0.85f, 0.4f),
-            lightColor = Triple(0.76f, 0.86f, 1.0f),
-            ambientColor = Triple(0.22f, 0.24f, 0.34f)
+    private fun buildEnvironment(trial: TrialId, level: Int): TrialEnvironment {
+        val base = when (trial) {
+            TrialId.KHAN_1_LION -> TrialEnvironment(
+                trial = trial,
+                skyTop = Triple(0.04f, 0.09f, 0.22f),
+                skyBottom = Triple(0.10f, 0.19f, 0.35f),
+                fogColor = Triple(0.08f, 0.14f, 0.25f),
+                fogDensity = 0.022f,
+                lightDir = Vec3(0.4f, 0.85f, 0.3f),
+                lightColor = Triple(0.68f, 0.78f, 0.98f),
+                ambientColor = Triple(0.24f, 0.28f, 0.42f)
+            )
+            TrialId.KHAN_2_DESERT -> TrialEnvironment(
+                trial = trial,
+                skyTop = Triple(0.18f, 0.46f, 0.82f),
+                skyBottom = Triple(0.95f, 0.78f, 0.48f),
+                fogColor = Triple(0.86f, 0.72f, 0.48f),
+                fogDensity = 0.020f,
+                lightDir = Vec3(0.6f, 0.92f, 0.25f),
+                lightColor = Triple(1.0f, 0.92f, 0.74f),
+                ambientColor = Triple(0.45f, 0.38f, 0.28f)
+            )
+            TrialId.KHAN_3_DRAGON -> TrialEnvironment(
+                trial = trial,
+                skyTop = Triple(0.14f, 0.06f, 0.08f),
+                skyBottom = Triple(0.48f, 0.20f, 0.12f),
+                fogColor = Triple(0.32f, 0.16f, 0.12f),
+                fogDensity = 0.024f,
+                lightDir = Vec3(-0.4f, 0.75f, 0.5f),
+                lightColor = Triple(1.0f, 0.64f, 0.42f),
+                ambientColor = Triple(0.36f, 0.22f, 0.18f)
+            )
+            TrialId.KHAN_4_SORCERESS -> TrialEnvironment(
+                trial = trial,
+                skyTop = Triple(0.10f, 0.18f, 0.42f),
+                skyBottom = Triple(0.16f, 0.56f, 0.54f),
+                fogColor = Triple(0.16f, 0.36f, 0.42f),
+                fogDensity = 0.020f,
+                lightDir = Vec3(0.3f, 0.88f, -0.3f),
+                lightColor = Triple(0.82f, 0.96f, 0.92f),
+                ambientColor = Triple(0.28f, 0.36f, 0.40f)
+            )
+            TrialId.KHAN_5_OLAD -> TrialEnvironment(
+                trial = trial,
+                skyTop = Triple(0.14f, 0.34f, 0.62f),
+                skyBottom = Triple(0.58f, 0.72f, 0.80f),
+                fogColor = Triple(0.44f, 0.54f, 0.62f),
+                fogDensity = 0.017f,
+                lightDir = Vec3(0.5f, 0.85f, 0.4f),
+                lightColor = Triple(0.98f, 0.94f, 0.86f),
+                ambientColor = Triple(0.36f, 0.38f, 0.42f)
+            )
+            TrialId.KHAN_6_ARZHANG -> TrialEnvironment(
+                trial = trial,
+                skyTop = Triple(0.06f, 0.12f, 0.14f),
+                skyBottom = Triple(0.20f, 0.26f, 0.22f),
+                fogColor = Triple(0.14f, 0.19f, 0.18f),
+                fogDensity = 0.028f,
+                lightDir = Vec3(-0.3f, 0.70f, 0.6f),
+                lightColor = Triple(0.75f, 0.84f, 0.74f),
+                ambientColor = Triple(0.24f, 0.28f, 0.26f)
+            )
+            TrialId.KHAN_7_DIV_SEPID -> TrialEnvironment(
+                trial = trial,
+                skyTop = Triple(0.03f, 0.04f, 0.07f),
+                skyBottom = Triple(0.09f, 0.10f, 0.16f),
+                fogColor = Triple(0.06f, 0.07f, 0.12f),
+                fogDensity = 0.030f,
+                lightDir = Vec3(0.2f, 0.85f, 0.4f),
+                lightColor = Triple(0.76f, 0.86f, 1.0f),
+                ambientColor = Triple(0.22f, 0.24f, 0.34f)
+            )
+        }
+        val t = (level - 1) / 6f
+        val mood = 1.08f - t * 0.18f
+        return base.copy(
+            skyTop = Triple((base.skyTop.first * mood).coerceIn(0.02f, 1f), (base.skyTop.second * mood).coerceIn(0.02f, 1f), (base.skyTop.third * mood).coerceIn(0.03f, 1f)),
+            skyBottom = Triple((base.skyBottom.first * mood).coerceIn(0.04f, 1f), (base.skyBottom.second * mood).coerceIn(0.04f, 1f), (base.skyBottom.third * mood).coerceIn(0.06f, 1f)),
+            fogDensity = base.fogDensity * (0.90f + t * 0.22f),
+            lightDir = Vec3(base.lightDir.x + (t - 0.5f) * 0.3f, (base.lightDir.y - t * 0.08f).coerceAtLeast(0.45f), base.lightDir.z)
         )
     }
 }

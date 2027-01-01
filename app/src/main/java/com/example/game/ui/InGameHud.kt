@@ -69,6 +69,7 @@ import com.example.R
 import com.example.game.model.CameraMode
 import com.example.game.model.Localization
 import com.example.game.model.PickupKind
+import com.example.game.model.StageId
 import com.example.game.model.TrialId
 import com.example.game.model.WeaponType
 import com.example.ui.theme.BrightGold
@@ -160,7 +161,8 @@ fun InGameHudOverlay(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val trialText = Localization.trialText(hud.trial, lang)
+            val stage = StageId(hud.trial, hud.level)
+            val stageBadge = Localization.format("season_short_fmt", lang, stage.season.index, stage.safeLevel)
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
@@ -169,7 +171,9 @@ fun InGameHudOverlay(
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
                 val objLine = buildString {
-                    append(trialText.objective)
+                    append(stageBadge)
+                    append(" • ")
+                    append(Localization.stageObjective(stage, lang))
                     if (hud.objectiveProgress.isNotEmpty()) append(" (${Localization.localizeDigits(hud.objectiveProgress, lang)})")
                     append(" • ${Localization.format("meters_fmt", lang, hud.objectiveDistanceMeters)}")
                 }
@@ -497,18 +501,25 @@ fun CinematicVerseOverlay(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val activeStage = state.activeStage
+            val seasonBadge = Localization.format("season_fmt", lang, activeStage.season.index)
             Text(info.title, style = MaterialTheme.typography.displayLarge, color = BrightGold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(6.dp))
-            Text(info.subtitle, style = MaterialTheme.typography.titleLarge, color = TurquoiseGem)
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(4.dp))
+            Text("$seasonBadge • ${Localization.stageTitle(activeStage, lang)}", style = MaterialTheme.typography.titleLarge, color = TurquoiseGem, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
 
             if (state.settings.subtitlesEnabled) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = LapisDeep.copy(alpha = 0.86f)),
                     border = BorderStroke(1.5.dp, BurnishedGold)
                 ) {
+                    val bodyText = if (isIntro) {
+                        if (activeStage.safeLevel == 1 || activeStage.isBossLevel) info.introVerse else Localization.stageObjective(activeStage, lang)
+                    } else {
+                        if (activeStage.isBossLevel) info.outroVerse else Localization.text("toast_stage_clear", lang)
+                    }
                     Text(
-                        text = if (isIntro) info.introVerse else info.outroVerse,
+                        text = bodyText,
                         style = MaterialTheme.typography.bodyLarge,
                         color = ParchmentCream,
                         textAlign = TextAlign.Center,
@@ -523,8 +534,13 @@ fun CinematicVerseOverlay(
                 modifier = Modifier.height(54.dp).widthIn(min = 200.dp).testTag("cinematic_continue_button"),
                 colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight)
             ) {
+                val btnLabel = when {
+                    isIntro -> Localization.text("begin_battle", lang)
+                    activeStage.isBossLevel -> Localization.text("next_season", lang)
+                    else -> Localization.text("next_level", lang)
+                }
                 Text(
-                    text = if (isIntro) Localization.text("begin_battle", lang) else Localization.text("next_trial", lang),
+                    text = btnLabel,
                     style = MaterialTheme.typography.titleLarge
                 )
             }

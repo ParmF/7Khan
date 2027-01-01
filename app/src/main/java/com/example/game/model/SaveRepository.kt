@@ -15,11 +15,14 @@ object SaveSerializer {
         val s = data.settings
         val h = s.hudLayout
         val completed = p.completedTrials.sorted().joinToString(",")
+        val completedStages = p.completedStages.sorted().joinToString(",")
         return buildString {
             append("{\n")
             append("  \"progress\": {\n")
             append("    \"highestUnlockedTrial\": ${p.highestUnlockedTrial},\n")
             append("    \"completedTrials\": [$completed],\n")
+            append("    \"highestUnlockedStage\": ${p.highestUnlockedStage},\n")
+            append("    \"completedStages\": [$completedStages],\n")
             append("    \"xp\": ${p.xp},\n")
             append("    \"skillPoints\": ${p.skillPoints},\n")
             append("    \"strengthLevel\": ${p.strengthLevel},\n")
@@ -67,9 +70,23 @@ object SaveSerializer {
             val armorName = pObj["equippedArmor"] as? String ?: ArmorTier.CHAINMAIL.name
             val armor = ArmorTier.entries.firstOrNull { it.name == armorName } ?: ArmorTier.CHAINMAIL
 
+            val highestTrial = intVal(pObj, "highestUnlockedTrial", 1).coerceIn(1, 7)
+            val fallbackHighestStage = (highestTrial - 1) * TrialId.LEVELS_PER_SEASON + 1
+            val highestStage = intVal(pObj, "highestUnlockedStage", fallbackHighestStage)
+                .coerceIn(1, TrialId.TOTAL_STAGES)
+            val rawCompletedStages = (pObj["completedStages"] as? List<*>)?.mapNotNull {
+                (it as? Number)?.toInt()
+            }?.filter { it in 1..TrialId.TOTAL_STAGES }?.toSet()
+            val completedStages = rawCompletedStages ?: completedList.flatMap { t ->
+                val start = (t - 1) * TrialId.LEVELS_PER_SEASON + 1
+                (start until start + TrialId.LEVELS_PER_SEASON)
+            }.toSet()
+
             val progress = PlayerProgress(
-                highestUnlockedTrial = intVal(pObj, "highestUnlockedTrial", 1).coerceIn(1, 7),
+                highestUnlockedTrial = highestTrial,
                 completedTrials = completedList,
+                highestUnlockedStage = highestStage,
+                completedStages = completedStages,
                 xp = intVal(pObj, "xp", 0).coerceAtLeast(0),
                 skillPoints = intVal(pObj, "skillPoints", 1).coerceAtLeast(0),
                 strengthLevel = intVal(pObj, "strengthLevel", 0).coerceIn(0, 5),

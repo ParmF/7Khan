@@ -154,6 +154,7 @@ class HaftKhanRenderer(
     // Meshes
     private var terrainMesh: GpuMesh? = null
     private var builtTerrainTrial: TrialId? = null
+    private var builtTerrainLevel: Int = 0
     private var rostamMesh: GpuMesh? = null
     private var builtArmor: ArmorTier? = null
 
@@ -347,7 +348,7 @@ class HaftKhanRenderer(
     }
 
     private fun rebuildDynamicMeshesIfNeeded() {
-        if (builtTerrainTrial != sim.currentTrial) {
+        if (builtTerrainTrial != sim.currentTrial || builtTerrainLevel != sim.currentLevel) {
             terrainMesh?.release()
             val trial = sim.currentTrial
             terrainMesh = GpuMesh(
@@ -367,6 +368,7 @@ class HaftKhanRenderer(
                 })
             )
             builtTerrainTrial = trial
+            builtTerrainLevel = sim.currentLevel
         }
         if (builtArmor != equippedArmor) {
             rostamMesh?.release()
